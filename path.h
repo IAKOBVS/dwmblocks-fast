@@ -40,6 +40,23 @@
  * Filename should start with /sys/devices/platform.
  *
  * Example filename: /sys/devices/platform/coretemp.0/hwmon/hwmon2/temp1_input */
+/**
+ * @anchor spec_path_sysfs_resolve
+ * @brief Resolve one sysfs path with a possibly changing enumerated component.
+ *
+ * @pre `path` is non-NULL; filesystem sysfs mount is available.
+ * @param path Template path containing an enumerated component.
+ * @return Newly allocated resolved path, or NULL on failure.
+ * @post Caller owns the returned string and must `free` it.
+ *
+ * @par Side Effects:
+ *   Performs directory enumeration and may allocate heap memory.
+ * @par Threading and Reentrancy:
+ *   Reentrant; uses only caller inputs and local state.
+ * @note F21 calls this only for args containing `/sys/`; returned literals may be
+ *       leaked by design for process lifetime.
+ */
+
 static char *
 path_sysfs_resolve(const char *filename)
 {

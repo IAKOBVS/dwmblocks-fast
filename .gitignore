@@ -3,6 +3,18 @@ bin/*
 tests/*-bin
 *.generated.h
 compile_commands.json
+config.h.bak
+config.mk.bak
+
+# Python and Ninja build artifacts
+build.ninja
+.ninja_deps
+.ninja_log
+.ninja_lock
+__pycache__/
+.mypy_cache/
+.cache/
+tests/build/
 
 # Prerequisites
 *.d

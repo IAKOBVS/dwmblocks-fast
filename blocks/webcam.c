@@ -29,6 +29,26 @@
 
 #ifdef HAVE_PROCFS
 
+/**
+ * @anchor spec_b_write_webcam_on
+ * @brief Emit the webcam icon when `uvcvideo` appears in `/proc/modules`.
+ *
+ * @pre procfs mounted; `dst` writable for the icon; `HAVE_PROCFS`.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param unused Block argument (unused).
+ * @param interval Countdown (unused).
+ * @return End pointer, or NULL after DIE.
+ * @post Icon written only on a match.
+ *
+ * @par Side Effects:
+ *   Reads `/proc/modules`.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note The 4 KiB read may truncate large module lists; matching is substring
+ *       based via U13.
+ */
+
 char *
 b_write_webcam_on(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)
 {

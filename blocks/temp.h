@@ -25,6 +25,23 @@
 
 /* ../blocks/temp.c */
 
+/**
+ * @anchor spec_b_read_temp
+ * @brief Declaration for a temperature reader with no implementation in scope.
+ *
+ * @pre N/A (no definition); if implemented, `temp_file` must name a sensor path.
+ * @param temp_file Nominal sensor path (declaration only).
+ * @return Declared `int`; no observed behavior.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   None today; linking any caller would fail.
+ * @par Threading and Reentrancy:
+ *   No implementation to characterize.
+ * @note FLAG: declaration exists at `blocks/temp.h:29` but no definition exists;
+ *       do not invent behavior. This contract is for traceability only.
+ */
+
 int
 b_read_temp(const char *temp_file);
 char *

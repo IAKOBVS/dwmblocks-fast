@@ -22,6 +22,25 @@
 
 #include "../macros.h"
 
+/**
+ * @anchor spec_b_write_cat
+ * @brief Copy the first line of `filename` into a status row.
+ *
+ * @pre `filename` NUL-terminated; `dst` writable for `dst_size` bytes.
+ * @param dst Output buffer.
+ * @param dst_size Capacity; zero means no work.
+ * @param filename File to read.
+ * @param interval Countdown (unused).
+ * @return End pointer, `dst` for zero capacity, or NULL after DIE.
+ * @post First line (or truncated prefix) NUL-terminated in `dst`.
+ *
+ * @par Side Effects:
+ *   Opens/closes a file; prints/asserts on error via DIE.
+ * @par Threading and Reentrancy:
+ *   Main-loop only; no globals.
+ * @note Embedded NULs are not special; a short read leaves unused capacity intact.
+ */
+
 char *
 b_write_cat(char *dst, unsigned int dst_size, const char *filename, unsigned short *interval)
 {

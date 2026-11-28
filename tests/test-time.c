@@ -51,7 +51,7 @@ set_tz_east(unsigned int hours)
 {
 	char tz[32];
 	snprintf(tz, sizeof(tz), "UTC-%u", hours);
-	setenv("TZ", tz, 1);
+	CHECK(setenv("TZ", tz, 1) == 0, "setenv TZ failed");
 	tzset();
 }
 
@@ -157,6 +157,25 @@ run_isolated(void (*fn)(void))
 	return (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) ? 0 : 1;
 }
 
+static int
+test_expect_boundaries(void)
+{
+	int before = nfail;
+	char buf[32];
+	printf("  [time 0] 12-hour oracle boundaries                     ... ");
+	expect_time(buf, sizeof(buf), 0, 5);
+	CHECK(strcmp(buf, "12:05 AM") == 0, "midnight oracle");
+	expect_time(buf, sizeof(buf), 12, 0);
+	CHECK(strcmp(buf, "12:00 PM") == 0, "noon oracle");
+	expect_time(buf, sizeof(buf), 13, 45);
+	CHECK(strcmp(buf, "1:45 PM") == 0, "afternoon oracle");
+	expect_time(buf, sizeof(buf), 23, 59);
+	CHECK(strcmp(buf, "11:59 PM") == 0, "late evening oracle");
+	int failed = nfail - before;
+	printf("%s\n", failed ? "FAIL" : "PASS");
+	return failed;
+}
+
 static void
 case_midnight(void) { case_time_hour(0); }
 
@@ -174,6 +193,8 @@ main(void)
 
 	int fails = 0;
 	int r;
+
+	fails += test_expect_boundaries();
 
 	r = run_isolated(case_midnight);
 	printf("  [time 1] midnight renders 12:MM AM                   ... %s\n", r ? "FAIL" : "PASS");

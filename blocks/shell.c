@@ -25,6 +25,27 @@
 #if defined HAVE_POPEN && defined HAVE_PCLOSE && defined HAVE_FILENO
 
 /* Execute shell script. */
+/**
+ * @anchor spec_b_write_shell
+ * @brief Run a shell command and copy its first output line into a status row.
+ *
+ * @pre `HAVE_POPEN`/`HAVE_PCLOSE`/`HAVE_FILENO`; `cmd` NUL-terminated; `dst_size > 0`.
+ * @param dst Output buffer.
+ * @param dst_size Capacity.
+ * @param cmd Command passed to `popen(cmd, "r")`.
+ * @param interval Countdown (unused).
+ * @return End pointer at the inserted NUL, or NULL after DIE.
+ * @post First line of output NUL-terminated in `dst`.
+ *
+ * @par Side Effects:
+ *   Forks a shell, waits via `pclose`, writes `dst`; may print/assert via DIE.
+ * @par Threading and Reentrancy:
+ *   Main-loop only; `popen`/`pclose` are not async-signal-safe; no globals.
+ * @note `dst_size == 0` would convert `-1` into a huge read count; configuration
+ *       must supply a positive capacity (32 from F01/M04). Command exit status
+ *       is not inspected beyond `pclose`'s return.
+ */
+
 char *
 b_write_shell(char *dst, unsigned int dst_size, const char *cmd, unsigned short *interval)
 {

@@ -58,10 +58,11 @@ test_init_layout(void)
 	const unsigned int n = LEN(g_blocks);
 
 	/* Snapshot identity of every configured block (func+arg pair). */
-	struct { char *(*f)(char *, unsigned int, const char *, unsigned short *); const char *a; } pre[LEN(g_blocks)];
+	struct { char *(*f)(char *, unsigned int, const char *, unsigned short *); const char *a; unsigned short interval; } pre[LEN(g_blocks)];
 	for (unsigned int i = 0; i < n; ++i) {
 		pre[i].f = g_blocks[i].func;
 		pre[i].a = g_blocks[i].arg;
+		pre[i].interval = g_blocks[i].interval;
 	}
 
 	g_getcmds_init();
@@ -90,6 +91,9 @@ test_init_layout(void)
 			ok = 0;
 			break;
 		}
+		if (pre[t].interval == 0)
+			CHECK(B_INTERVAL(i) == (unsigned short)-1,
+			      "signal-only interval must map to max interval");
 	}
 
 #ifdef HAVE_PROCFS

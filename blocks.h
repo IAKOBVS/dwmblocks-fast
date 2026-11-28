@@ -37,6 +37,23 @@
 #	include "blocks-struct.h"
 
 /* Modify this file to change what to output to your statusbar, and recompile using make. */
+/**
+ * @anchor spec_g_blocks
+ * @brief Static configuration table of status blocks in desired print order.
+ *
+ * @pre N/A (global object).
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Read by F04/F21; entries mutated in place by F04 and F21.
+ * @par Threading and Reentrancy:
+ *   Startup/init and main-loop state; no locking.
+ * @note Must stay within 32 entries for F06's `unsigned char` print indices;
+ *       pad strings are validated by F03.
+ */
+
 static ATTR_MAYBE_UNUSED g_block_ty g_blocks[] = {
 /* To use a shell script, set func to b_write_shell and arg to the shell script.
 	 * To use a C function, set arg to NULL.
@@ -59,7 +76,7 @@ static ATTR_MAYBE_UNUSED g_block_ty g_blocks[] = {
 
 /* Webcam */
 #	ifdef HAVE_PROCFS
-	{ .func = b_write_webcam_on,           .arg = NULL,          .pad_left = "",          .pad_right = " | ",  .interval = 0,    .signal = SIG_WEBCAM },
+	{ .func = b_write_webcam_on,           .arg = NULL,                .pad_left = "",          .pad_right = " | ",  .interval = 0,    .signal = SIG_WEBCAM },
 #	endif
 
 /* Obs */
@@ -67,59 +84,59 @@ static ATTR_MAYBE_UNUSED g_block_ty g_blocks[] = {
 	/****************************************************************************************/
 	/* Do not change the order: b_write_obs_on must be placed before b_write_obs_recording! */
 	/****************************************************************************************/
-	{ .func = b_write_obs_on,              .arg = NULL,          .pad_left = "",          .pad_right = " | ",  .interval = 0,    .signal = SIG_OBS    },
-	{ .func = b_write_obs_recording,       .arg = NULL,          .pad_left = "",          .pad_right = " | ",  .interval = 0,    .signal = SIG_OBS    },
+	{ .func = b_write_obs_on,              .arg = NULL,                .pad_left = "",          .pad_right = " | ",  .interval = 0,    .signal = SIG_OBS    },
+	{ .func = b_write_obs_recording,       .arg = NULL,                .pad_left = "",          .pad_right = " | ",  .interval = 0,    .signal = SIG_OBS    },
 /****************************************************************************************/
 #	endif
 
 /* Audio volume (mic) */
 #	if defined USE_ALSA
-	{ .func = b_write_mic_vol,             .arg = NULL,          .pad_left = "",          .pad_right = "% | ", .interval = 4,    .signal = SIG_MIC    },
+	{ .func = b_write_mic_vol,             .arg = NULL,                .pad_left = "",          .pad_right = "% | ", .interval = 4,    .signal = SIG_MIC    },
 #	endif
 
 	/* Date */
-	{ .func = b_write_date,                .arg = NULL,          .pad_left = "📅 ",       .pad_right = " | ",  .interval = 3600, .signal = 0          },
+	{ .func = b_write_date,                .arg = NULL,                .pad_left = "📅 ",       .pad_right = " | ",  .interval = 3600, .signal = 0          },
 
 	/* Disk */
-	{ .func = b_write_disk_usage_percent,  .arg = "/home",       .pad_left = "📁 /home ", .pad_right = "% ",   .interval = 32,   .signal = 0          },
-	{ .func = b_write_disk_usage_free,     .arg = "/home",       .pad_left = "",          .pad_right = " | ",  .interval = 32,   .signal = 0          },
-	{ .func = b_write_disk_usage_percent,  .arg = "/",           .pad_left = "📁 / ",     .pad_right = "% ",   .interval = 32,   .signal = 0          },
-	{ .func = b_write_disk_usage_free,     .arg = "/",           .pad_left = "",          .pad_right = " | ",  .interval = 32,   .signal = 0          },
+	{ .func = b_write_disk_usage_percent,  .arg = "/home",             .pad_left = "📁 /home ", .pad_right = "% ",   .interval = 32,   .signal = 0          },
+	{ .func = b_write_disk_usage_free,     .arg = "/home",             .pad_left = "",          .pad_right = " | ",  .interval = 32,   .signal = 0          },
+	{ .func = b_write_disk_usage_percent,  .arg = "/",                 .pad_left = "📁 / ",     .pad_right = "% ",   .interval = 32,   .signal = 0          },
+	{ .func = b_write_disk_usage_free,     .arg = "/",                 .pad_left = "",          .pad_right = " | ",  .interval = 32,   .signal = 0          },
 
 /* Ram */
 #	ifdef HAVE_PROCFS
-	{ .func = b_write_ram_usage_percent,   .arg = NULL,          .pad_left = "🧠 ",       .pad_right = "% ",   .interval = 8,   .signal = 0          },
-	{ .func = b_write_ram_usage_available, .arg = NULL,          .pad_left = "",          .pad_right = " | ",  .interval = 8,   .signal = 0          },
+	{ .func = b_write_ram_usage_percent,   .arg = NULL,                .pad_left = "🧠 ",       .pad_right = "% ",   .interval = 8,    .signal = 0          },
+	{ .func = b_write_ram_usage_available, .arg = NULL,                .pad_left = "",          .pad_right = " | ",  .interval = 8,    .signal = 0          },
 #	endif
 
 /* CPU temp, usage */
 #	ifdef HAVE_PROCFS
 /* format: [temp] [usage] */
 #		ifdef HAVE_SYSFS
-	{ .func = b_write_cpu_temp,            .arg = "/tmp/cfan/temp_cpu", .pad_left = "💻 ",       .pad_right = "° ",   .interval = 2,    .signal = 0          },
+	{ .func = b_write_cpu_temp,            .arg = TEMP_FILE_CPU,       .pad_left = "💻 ",       .pad_right = "° ",   .interval = 2,    .signal = 0          },
 #		endif
-	{ .func = b_write_cpu_usage,           .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          },
+	{ .func = b_write_cpu_usage,           .arg = NULL,                .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          },
 #		ifdef HAVE_POWERCAP
-	{ .func = b_write_cpu_usage_power,     .arg = NULL,          .pad_left = "",          .pad_right = "W | ", .interval = 2,    .signal = 0          },
+	{ .func = b_write_cpu_usage_power,     .arg = NULL,                .pad_left = "",          .pad_right = "W | ", .interval = 2,    .signal = 0          },
 #		endif
 #	endif
 
 /* GPU temp, usage */
 #	if defined USE_CUDA
 	/* format: [temp] [usage] [vram] */
-	{ .func = b_write_gpu_temp,            .arg = "/tmp/nvspeed/temp",          .pad_left = "🚀 ",       .pad_right = "° | ",   .interval = 2,    .signal = 0          },
-	/* { .func = b_write_gpu_usage,           .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          }, */
-	/* { .func = b_write_gpu_usage_vram,      .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          }, */
-	/* { .func = b_write_gpu_usage_power,     .arg = NULL,          .pad_left = "",          .pad_right = "W | ", .interval = 2,    .signal = 0          }, */
+	{ .func = b_write_gpu_temp,            .arg = "/tmp/nvspeed/temp", .pad_left = "🚀 ",       .pad_right = "° | ", .interval = 2,    .signal = 0          },
+/* { .func = b_write_gpu_usage,           .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          }, */
+/* { .func = b_write_gpu_usage_vram,      .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          }, */
+/* { .func = b_write_gpu_usage_power,     .arg = NULL,          .pad_left = "",          .pad_right = "W | ", .interval = 2,    .signal = 0          }, */
 #	endif
 
 /* Audio volume (speaker) */
 #	if defined USE_ALSA
-	{ .func = b_write_speaker_vol,         .arg = NULL,          .pad_left = "",          .pad_right = "% | ", .interval = 0,    .signal = SIG_AUDIO  },
+	{ .func = b_write_speaker_vol,         .arg = NULL,                .pad_left = "",          .pad_right = "% | ", .interval = 0,    .signal = SIG_AUDIO  },
 #	endif
 
 	/* Time */
-	{ .func = b_write_time,                .arg = NULL,          .pad_left = "⏰ ",       .pad_right = "",     .interval = 59,   .signal = 0          },
+	{ .func = b_write_time,                .arg = NULL,                .pad_left = "⏰ ",       .pad_right = "",     .interval = 59,   .signal = 0          },
 };
 
 #endif /* BLOCKS_H */

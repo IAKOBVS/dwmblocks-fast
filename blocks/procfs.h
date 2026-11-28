@@ -23,6 +23,22 @@
 
 /* ../blocks/procfs.c */
 
+/**
+ * @anchor spec_B_PAGE_SIZE
+ * @brief 4096-byte bound for procfs read buffers.
+ *
+ * @pre N/A (macro).
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Immutable compile-time constant.
+ * @note Larger procfs files are truncated; matches on later pages can be missed.
+ */
+
 #define B_PAGE_SIZE 4096
 
 int
@@ -40,10 +56,44 @@ b_proc_value_getull(const char *procfs_buf, unsigned int procfs_buf_len, const c
 void
 b_proc_pid_path(char *dst, unsigned int pid, const char *suffix, unsigned int suffix_len);
 
+/**
+ * @anchor spec_b_proc_iter
+ * @brief Borrowed `[pos, end)` range for iterating procfs-style lines.
+ *
+ * @pre N/A (type definition).
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Plain data type; reentrant per instance.
+ * @note The struct does not own the backing buffer; it must outlive iteration.
+ */
+
 struct b_proc_iter {
 	const char *pos;
 	const char *end;
 };
+
+/**
+ * @anchor spec_b_proc_iter_init
+ * @brief Initialize a procfs line iterator over a borrowed buffer.
+ *
+ * @pre `iter` writable; `buf` readable for `len` bytes.
+ * @param iter Iterator to initialize.
+ * @param buf Start of the borrowed buffer.
+ * @param len Number of valid bytes.
+ * @return void; no value.
+ * @post `iter->pos == buf` and `iter->end == buf + len`.
+ *
+ * @par Side Effects:
+ *   Writes the two iterator fields.
+ * @par Threading and Reentrancy:
+ *   Pure and reentrant per iterator instance.
+ * @note `len == 0` creates an empty range; A53 then returns 0 immediately.
+ */
 
 static ATTR_INLINE void
 b_proc_iter_init(struct b_proc_iter *iter, const char *buf, unsigned int len)

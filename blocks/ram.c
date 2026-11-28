@@ -30,10 +30,90 @@
 #	include "../dwmblocks-fast.h"
 #	include "procfs.h"
 
+/**
+ * @anchor spec_fd_ram
+ * @brief Cached `/proc/meminfo` fd; -1 means not yet opened.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Opened by A57; never closed.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Open failure is fatal in A57.
+ */
+
 static int fd_ram = -1;
+/**
+ * @anchor spec_b_meminfo
+ * @brief `B_PAGE_SIZE + 1` byte cache of `/proc/meminfo` contents.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A57; read by A58/A59.
+ * @par Threading and Reentrancy:
+ *   Main-loop global; not thread-safe.
+ * @note A59 searches `sizeof(b_meminfo)` bytes, including stale tail bytes.
+ */
+
 static char b_meminfo[B_PAGE_SIZE + 1];
+/**
+ * @anchor spec_b_meminfo_time
+ * @brief Coarse-second generation for AG20; initially `(unsigned)-1`.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A57 from `g_time`.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Both RAM blocks reuse one snapshot within the same second.
+ */
+
 static unsigned int b_meminfo_time = (unsigned int)-1;
+/**
+ * @anchor spec_b_meminfo_sz
+ * @brief Byte count of the most recent AG20 read.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A57.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note A59 intentionally does not use it for the search length.
+ */
+
 static unsigned int b_meminfo_sz;
+
+/**
+ * @anchor spec_b_ram_init
+ * @brief Open `/proc/meminfo` exactly once.
+ *
+ * @pre `filename` NUL-terminated.
+ * @param filename Meminfo path.
+ * @return Open fd or -1.
+ * @post Caller owns the fd on success.
+ *
+ * @par Side Effects:
+ *   Opens a file descriptor.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Unlike A16, A57 treats open failure as fatal via DIE.
+ */
 
 static int
 b_ram_init(const char *filename)
@@ -43,6 +123,24 @@ b_ram_init(const char *filename)
 		return -1;
 	return fd;
 }
+
+/**
+ * @anchor spec_b_meminfo_read
+ * @brief Refresh and cache a `/proc/meminfo` snapshot once per coarse second.
+ *
+ * @pre `meminfo` writable for `meminfo_sz` bytes; `g_time` maintained.
+ * @param meminfo Output buffer.
+ * @param meminfo_sz Capacity.
+ * @return 0 on success, -1 after DIE.
+ * @post AG19 fd and AG20/AG21/AG22 cache updated.
+ *
+ * @par Side Effects:
+ *   Reads procfs and mutates globals; may print/assert via DIE.
+ * @par Threading and Reentrancy:
+ *   Main-loop only; cache is not thread-safe.
+ * @note Two RAM blocks in the same second share one snapshot; the fd is never
+ *       closed.
+ */
 
 static int
 b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
@@ -60,6 +158,23 @@ b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
 	}
 	return 0;
 }
+
+/**
+ * @anchor spec_b_read_ram_usage_percent
+ * @brief Compute used RAM percent from `MemTotal` and `MemAvailable`.
+ *
+ * @pre `/proc/meminfo` readable.
+ * @return Percent used, or -1 after DIE.
+ * @post AG20–AG22 possibly updated.
+ *
+ * @par Side Effects:
+ *   Those of A57.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Exact key lengths prevent matching `MemAvailable` as `MemTotal`;
+ *       `MemTotal == 0` produces undefined behavior in the unsigned cast.
+ * @param void No parameters.
+ */
 
 static int
 b_read_ram_usage_percent(void)
@@ -94,6 +209,23 @@ b_read_ram_usage_percent(void)
 	return percent;
 }
 
+/**
+ * @anchor spec_b_read_ram_usage_available
+ * @brief Return available RAM in bytes from `MemAvailable`.
+ *
+ * @pre `/proc/meminfo` readable.
+ * @return Available bytes, or `(unsigned long long)-1` after DIE.
+ * @post Those of A57.
+ *
+ * @par Side Effects:
+ *   Those of A57.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Uses `sizeof(b_meminfo)` rather than AG22 as the search length, so stale
+ *       tail bytes remain searchable; KiB conversion uses `U_KIB`.
+ * @param void No parameters.
+ */
+
 static unsigned long long
 b_read_ram_usage_available(void)
 {
@@ -105,6 +237,25 @@ b_read_ram_usage_available(void)
 	/* Values are in KiB. */
 	return avail * U_KIB;
 }
+
+/**
+ * @anchor spec_b_write_ram_usage_percent
+ * @brief Render RAM usage percent as 1–3 decimal digits.
+ *
+ * @pre `/proc/meminfo` available; `dst` writable.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param unused Block argument (unused).
+ * @param interval Countdown (unused).
+ * @return End pointer, or NULL after DIE.
+ * @post Decimal percent written.
+ *
+ * @par Side Effects:
+ *   Those of A58.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Values above 999 would assert in U04, which cannot occur for a percent.
+ */
 
 char *
 b_write_ram_usage_percent(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)
@@ -119,6 +270,25 @@ b_write_ram_usage_percent(char *dst, unsigned int dst_size, const char *unused, 
 	(void)interval;
 	return p;
 }
+
+/**
+ * @anchor spec_b_write_ram_usage_available
+ * @brief Render available RAM as a humanized byte count.
+ *
+ * @pre As A59; `dst` writable.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param unused Block argument (unused).
+ * @param interval Countdown (unused).
+ * @return End pointer, or NULL after DIE.
+ * @post Humanized available bytes in `dst`.
+ *
+ * @par Side Effects:
+ *   Those of A59.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Sub-kilobyte values print raw bytes; meminfo never produces them.
+ */
 
 char *
 b_write_ram_usage_available(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)

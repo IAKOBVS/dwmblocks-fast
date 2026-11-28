@@ -25,11 +25,108 @@
 #include "../utils.h"
 #include "../dwmblocks-fast.h"
 
+/**
+ * @anchor spec_b_statvfs
+ * @brief Cached `statvfs` result shared by disk blocks.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A25; read by A26–A28.
+ * @par Threading and Reentrancy:
+ *   Main-loop global; not thread-safe.
+ * @note Refreshed when the coarse second or mountpoint pointer changes.
+ */
+
 static struct statvfs b_statvfs;
+/**
+ * @anchor spec_b_mountpoint
+ * @brief Pointer identity of the mountpoint used in the disk cache key.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A25.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Equal strings at different addresses force a refresh.
+ */
+
 static const char *b_mountpoint;
+/**
+ * @anchor spec_b_statvfs_time
+ * @brief Coarse-second generation for AG10; initially `(unsigned)-1`.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A25 from `g_time`.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Within-second filesystem changes are not observed by disk blocks.
+ */
+
 static unsigned int b_statvfs_time = (unsigned int)-1;
+/**
+ * @anchor spec_b_mountpoint_root_fd
+ * @brief Cached fd for the `/` mountpoint; -1 means not yet opened.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Opened by A23 via A24.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Independent of AG14; never closed explicitly.
+ */
+
 static int b_mountpoint_root_fd = -1;
+/**
+ * @anchor spec_b_mountpoint_home_fd
+ * @brief Cached fd for the `/home` mountpoint; -1 means not yet opened.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Opened by A23 via A24.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Other mountpoints use path-based `statvfs` instead.
+ */
+
 static int b_mountpoint_home_fd = -1;
+
+/**
+ * @anchor spec_b_fd_init
+ * @brief Lazily open a mountpoint fd and store it through `fdp`.
+ *
+ * @pre `fdp` points to a writable int; `file` NUL-terminated.
+ * @param file Mountpoint path.
+ * @param fd_ptr In/out cached fd pointer.
+ * @return Open fd or -1.
+ * @post `*fd_ptr` may be changed from -1 to an open fd.
+ *
+ * @par Side Effects:
+ *   Opens a file descriptor on first use.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note A failed open leaves -1, so every call retries; the fd is never closed.
+ */
 
 static int
 b_fd_init(const char *file, int *fdp)
@@ -38,6 +135,22 @@ b_fd_init(const char *file, int *fdp)
 		*fdp = open(file, O_RDONLY);
 	return *fdp;
 }
+
+/**
+ * @anchor spec_b_mountpoint_getfd
+ * @brief Return the cached fd for `/` or `/home`, or a sentinel for other paths.
+ *
+ * @pre `mountpoint` NUL-terminated.
+ * @param mountpoint Configured mountpoint.
+ * @return fd > 0 cached fd, 0 unknown mountpoint, -1 open failure.
+ * @post AG13/AG14 may be set.
+ *
+ * @par Side Effects:
+ *   Those of A23.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Comparison is exact; `/home/` falls back to path-based `statvfs`.
+ */
 
 static int
 b_mountpoint_getfd(const char *mountpoint)
@@ -48,6 +161,25 @@ b_mountpoint_getfd(const char *mountpoint)
 		return b_fd_init(mountpoint, &b_mountpoint_home_fd);
 	return 0;
 }
+
+/**
+ * @anchor spec_b_read_statvfs
+ * @brief Return current filesystem statistics, cached by second and mountpoint.
+ *
+ * @pre `sfs` writable; `g_time` maintained by F13.
+ * @param mountpoint Cache key and path.
+ * @param sfs Output struct (normally AG10).
+ * @return 0 on success, -1 after DIE.
+ * @post AG10 holds current stats; AG11/AG12 hold the cache key.
+ *
+ * @par Side Effects:
+ *   Calls `statvfs`/`fstatvfs`; writes AG10–AG12; may print/assert via DIE.
+ * @par Threading and Reentrancy:
+ *   Main-loop only; cache is not thread-safe.
+ * @note The key uses pointer identity of `mountpoint`, so equal strings at
+ *       different addresses force a refresh; two blocks using the same pointer
+ *       in the same second share one snapshot.
+ */
 
 static int
 b_read_statvfs(const char *mountpoint, struct statvfs *sfs)
@@ -69,6 +201,22 @@ b_read_statvfs(const char *mountpoint, struct statvfs *sfs)
 	return 0;
 }
 
+/**
+ * @anchor spec_b_read_disk_usage_percent
+ * @brief Compute the used percentage of a mountpoint from `statvfs`.
+ *
+ * @pre Valid mountpoint.
+ * @param mountpoint Filesystem path.
+ * @return Percent used (0–100), or `(unsigned)-1` after DIE.
+ * @post AG10–AG12 possibly refreshed.
+ *
+ * @par Side Effects:
+ *   Those of A25.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Uses `f_bfree`, not `f_bavail`, so reserved blocks count as used.
+ */
+
 unsigned int
 b_read_disk_usage_percent(const char *mountpoint)
 {
@@ -80,6 +228,25 @@ b_read_disk_usage_percent(const char *mountpoint)
 	return percent;
 }
 
+/**
+ * @anchor spec_b_write_disk_usage_free
+ * @brief Render human-readable free space for a mountpoint.
+ *
+ * @pre Valid mountpoint; `dst` writable.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param mountpoint Filesystem path.
+ * @param interval Countdown (unused).
+ * @return End pointer, or NULL after DIE.
+ * @post Humanized free bytes in `dst`.
+ *
+ * @par Side Effects:
+ *   Those of A25.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Computes `f_bsize * f_bavail`; sub-kilobyte values print as raw bytes.
+ */
+
 char *
 b_write_disk_usage_free(char *dst, unsigned int dst_size, const char *mountpoint, unsigned short *interval)
 {
@@ -89,6 +256,25 @@ b_write_disk_usage_free(char *dst, unsigned int dst_size, const char *mountpoint
 	(void)interval;
 	return u_write_humanized(dst, b_statvfs.f_bsize * b_statvfs.f_bavail);
 }
+
+/**
+ * @anchor spec_b_write_disk_usage_percent
+ * @brief Render disk usage percent as decimal digits.
+ *
+ * @pre Valid mountpoint.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param mountpoint Filesystem path.
+ * @param interval Countdown (unused).
+ * @return End pointer, or NULL after DIE.
+ * @post Decimal percent in `dst`.
+ *
+ * @par Side Effects:
+ *   Those of A25/A26.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note A zero-block filesystem renders `"0"`.
+ */
 
 char *
 b_write_disk_usage_percent(char *dst, unsigned int dst_size, const char *mountpoint, unsigned short *interval)

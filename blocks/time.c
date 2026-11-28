@@ -22,7 +22,40 @@
 #include "../macros.h"
 #include "../utils.h"
 
+/**
+ * @anchor spec_utc_off
+ * @brief Cached local UTC offset in seconds; -1 means "not computed".
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A70 from A69; read by A70.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Captured once, so DST transitions are not reflected later.
+ */
+
 static time_t utc_off = -1;
+
+/**
+ * @anchor spec_b_time_init
+ * @brief Determine the local UTC offset once at startup.
+ *
+ * @pre `time`/`localtime` available; `TZ` set as desired.
+ * @return UTC offset in seconds, or -1 on failure.
+ * @post No globals written by this function.
+ *
+ * @par Side Effects:
+ *   Reads the system clock and timezone.
+ * @par Threading and Reentrancy:
+ *   Uses non-thread-safe `localtime`; called once from the main loop.
+ * @note -1 is also a theoretical valid offset, so failure and offset conflate;
+ *       A70 caches whichever value is returned.
+ * @param void No parameters.
+ */
 
 time_t
 b_time_init(void)
@@ -36,7 +69,40 @@ b_time_init(void)
 	return tm->tm_gmtoff;
 }
 
+/**
+ * @anchor spec_g_tm_block
+ * @brief Shared `struct tm` result buffer for both time blocks.
+ *
+ * @pre N/A.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   Written by A70; read by A71/A72.
+ * @par Threading and Reentrancy:
+ *   Main-loop global; not thread-safe.
+ * @note A71 and A72 in the same tick each call A70 and overwrite this buffer.
+ */
+
 static struct tm g_tm;
+
+/**
+ * @anchor spec_b_read_time
+ * @brief Fill the shared `struct tm` with local time using the cached offset.
+ *
+ * @pre `g_tm` writable; AG23 initially -1.
+ * @return Pointer to AG24, or NULL on failure.
+ * @post AG23 cached; AG24 filled.
+ *
+ * @par Side Effects:
+ *   Reads clock; mutates AG23/AG24.
+ * @par Threading and Reentrancy:
+ *   `gmtime_r` is thread-safe, but AG24 is shared; main-loop only.
+ * @note A fixed offset means DST transitions during a long-running process are
+ *       not reflected; `time_t` addition may overflow in extreme cases.
+ * @param void No parameters.
+ */
 
 static struct tm *
 b_read_time(void)
@@ -55,6 +121,26 @@ b_read_time(void)
 
 /* TODO: optimize, cache time formatting */
 /* Format: 9:00 PM */
+/**
+ * @anchor spec_b_write_time
+ * @brief Render a 12-hour clock and align the next update to the minute.
+ *
+ * @pre `dst` writable for about 9 bytes; `interval` writable.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param unused Block argument (unused).
+ * @param interval In/out countdown, set to seconds until the next minute.
+ * @return End pointer, or NULL after DIE.
+ * @post Time text written; `interval` set.
+ *
+ * @par Side Effects:
+ *   Those of A70; writes `dst` and `interval`.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Hour 0 becomes 12 AM and hour 12 becomes 12 PM; `tm_sec == 0` yields
+ *       interval 60, overriding G28's configured 59.
+ */
+
 char *
 b_write_time(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)
 {
@@ -99,6 +185,26 @@ b_write_time(char *dst, unsigned int dst_size, const char *unused, unsigned shor
 	(void)unused;
 	return p;
 }
+
+/**
+ * @anchor spec_b_write_date
+ * @brief Render weekday, day, month and year, and align to midnight.
+ *
+ * @pre As A71.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param unused Block argument (unused).
+ * @param interval In/out countdown, clamped to 65535.
+ * @return End pointer, or NULL after DIE.
+ * @post Date text written; `interval` clamped.
+ *
+ * @par Side Effects:
+ *   Those of A70; writes `dst` and `interval`.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note The unsigned-short clamp means waits longer than 65535 seconds are
+ *       split; years beyond 9999 print more digits via U02.
+ */
 
 char *
 b_write_date(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)

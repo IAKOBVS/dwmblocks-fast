@@ -3,18 +3,37 @@
 # Called from Makefile with: tests/test-stress-run
 # Expects tests/test-stress-bin to already exist.
 
-set -e
+set -u
 
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/dwmblocks-fast-stress.XXXXXX") || exit 1
 cleanup() {
-	rm -f tests/test-stress-bin
+	rm -rf "$tmpdir" tests/test-stress-bin
 }
 trap cleanup EXIT INT TERM
 
-./tests/test-stress-bin
-ret=$?
-if [ $ret -eq 0 ]; then
-	echo "PASS: $(basename $0)"
+if ./tests/test-stress-bin >"$tmpdir/stdout" 2>"$tmpdir/stderr"; then
+	ret=0
 else
-	echo "FAIL: $(basename $0)"
+	ret=$?
+fi
+
+name=$(basename "$0")
+if [ "$ret" -eq 0 ]; then
+	if ! grep -q 'PASS' "$tmpdir/stdout"; then
+		echo "FAIL: $name (no PASS message)" >&2
+		ret=1
+	fi
+else
+	if ! grep -q 'FAIL' "$tmpdir/stdout"; then
+		echo "FAIL: $name (no FAIL message)" >&2
+	fi
+fi
+
+if [ "$ret" -eq 0 ]; then
+	echo "PASS: $name"
+else
+	echo "FAIL: $name"
+	sed -n '1,10p' "$tmpdir/stdout" >&2
+	sed -n '1,10p' "$tmpdir/stderr" >&2
 fi
 exit "$ret"

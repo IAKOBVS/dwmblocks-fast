@@ -30,6 +30,27 @@
 #include "procfs.h"
 
 /* key: value */
+/**
+ * @anchor spec_value_get
+ * @brief Locate a key followed by a delimiter in a length-delimited procfs buffer.
+ *
+ * @pre Buffers valid for their lengths; `key_len > 0`.
+ * @param procfs_buf Start of the buffer.
+ * @param procfs_buf_len Number of valid bytes.
+ * @param key Key to locate.
+ * @param key_len Length of `key`.
+ * @param delimiter Byte expected after the key.
+ * @return Pointer to the matching key position, or NULL.
+ * @post No state changes.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Pure and reentrant.
+ * @note Returns the key position, not the value; a key at the very end without
+ *       a delimiter byte does not match.
+ */
+
 static char *
 value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char *key, unsigned int key_len, int delimiter)
 {
@@ -46,6 +67,27 @@ value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char *key, 
 	return NULL;
 }
 
+/**
+ * @anchor spec_b_proc_value_get
+ * @brief Return a pointer to the value following a key in a procfs buffer.
+ *
+ * @pre As A45.
+ * @param procfs_buf Start of the buffer.
+ * @param procfs_buf_len Number of valid bytes.
+ * @param key Key to locate.
+ * @param key_len Length of `key`.
+ * @param delimiter Byte after the key.
+ * @return Pointer to the value start, or NULL.
+ * @post No state changes.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Pure and reentrant.
+ * @note The returned text is not NUL-terminated; the caller must respect the
+ *       buffer length.
+ */
+
 char *
 b_proc_value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char *key, unsigned int key_len, int delimiter)
 {
@@ -59,6 +101,28 @@ b_proc_value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char
 	return (char *)value;
 }
 
+/**
+ * @anchor spec_b_proc_value_getull
+ * @brief Parse an unsigned decimal value associated with a procfs key.
+ *
+ * @pre Value text is decimal digits or empty; buffer lengths are consistent.
+ * @param procfs_buf Start of the buffer.
+ * @param procfs_buf_len Number of valid bytes.
+ * @param key Key to locate.
+ * @param key_len Length of `key`.
+ * @param delimiter Byte after the key.
+ * @param space Character to skip before the value.
+ * @return Parsed value, or `(unsigned long long)-1` when the key is missing.
+ * @post No state changes.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Pure and reentrant.
+ * @note An empty value parses as 0; callers must distinguish the all-ones
+ *       sentinel from a legitimate reading.
+ */
+
 unsigned long long
 b_proc_value_getull(const char *procfs_buf, unsigned int procfs_buf_len, const char *key, unsigned int key_len, int delimiter, int space)
 {
@@ -71,6 +135,24 @@ b_proc_value_getull(const char *procfs_buf, unsigned int procfs_buf_len, const c
 	return u_atoull10(val);
 }
 
+/**
+ * @anchor spec_b_proc_read_filefd
+ * @brief Read a procfs file from an already-open fd without moving its offset.
+ *
+ * @pre `fd` open and readable; `dst` writable for `dst_size` bytes.
+ * @param dst Output buffer.
+ * @param dst_size Capacity.
+ * @param fd Open file descriptor.
+ * @return Bytes read, or `(unsigned)-1` on bad size or error.
+ * @post `dst` NUL-terminated on success.
+ *
+ * @par Side Effects:
+ *   Uses `pread` at offset 0; no global state.
+ * @par Threading and Reentrancy:
+ *   Reentrant; `pread` is safe on a shared fd.
+ * @note No EINTR retry; an empty file returns 0 with `dst[0] = '\0'`.
+ */
+
 unsigned int
 b_proc_read_filefd(char *dst, unsigned int dst_size, int fd)
 {
@@ -82,6 +164,24 @@ b_proc_read_filefd(char *dst, unsigned int dst_size, int fd)
 	dst[read_sz] = '\0';
 	return read_sz;
 }
+
+/**
+ * @anchor spec_b_proc_read_file
+ * @brief Open, read and close a procfs file into a bounded buffer.
+ *
+ * @pre `filename` NUL-terminated; `dst` writable for `dst_size` bytes.
+ * @param dst Output buffer.
+ * @param dst_size Capacity.
+ * @param filename File to read.
+ * @return Bytes read, or `(unsigned)-1` on any failure.
+ * @post `dst` NUL-terminated on success; fd closed.
+ *
+ * @par Side Effects:
+ *   Opens/reads/closes a file.
+ * @par Threading and Reentrancy:
+ *   Reentrant; called from main-loop blocks.
+ * @note A `close` failure discards successfully read data; no EINTR retry.
+ */
 
 unsigned int
 b_proc_read_file(char *dst, unsigned int dst_size, const char *filename)
@@ -104,6 +204,26 @@ b_proc_read_file(char *dst, unsigned int dst_size, const char *filename)
 
 /* Write /proc/[pid]/suffix (NUL-terminated) into dst. dst must fit
  * S_LEN("/proc/") + 10 digits + suffix_len + 1 bytes. */
+/**
+ * @anchor spec_b_proc_pid_path
+ * @brief Build `/proc/<pid>/<suffix>` into a caller-provided buffer.
+ *
+ * @pre `dst` writable for `S_LEN("/proc/") + 10 + suffix_len + 1` bytes.
+ * @param dst Output buffer.
+ * @param pid Process id.
+ * @param suffix Path suffix.
+ * @param suffix_len Length of `suffix`.
+ * @return void; no value.
+ * @post NUL-terminated path written to `dst`.
+ *
+ * @par Side Effects:
+ *   Writes `dst` only.
+ * @par Threading and Reentrancy:
+ *   Pure and reentrant; no globals.
+ * @note `pid == 0` yields `/proc/0/...`; callers size digit space using
+ *       `sizeof(unsigned int) * 3`.
+ */
+
 void
 b_proc_pid_path(char *dst, unsigned int pid, const char *suffix, unsigned int suffix_len)
 {
@@ -111,6 +231,26 @@ b_proc_pid_path(char *dst, unsigned int pid, const char *suffix, unsigned int su
 	e = u_utoa_p(pid, e);
 	u_stpcpy_len(e, suffix, suffix_len);
 }
+
+/**
+ * @anchor spec_b_proc_name_match
+ * @brief Compare a procfs comm/status buffer against a process name.
+ *
+ * @pre Buffer contains file contents with a trailing newline; lengths valid.
+ * @param proc_buf Buffer contents.
+ * @param proc_buf_sz Byte count.
+ * @param proc_name Expected process name.
+ * @param proc_name_len Length of `proc_name`.
+ * @return 1 on match, 0 otherwise.
+ * @post No state changes.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Pure and reentrant.
+ * @note With `HAVE_PROCFS_PID_COMM` an exact bytes-plus-newline comparison is
+ *       used; otherwise `"Name:\t"` is searched and skipped.
+ */
 
 int
 b_proc_name_match(const char *proc_buf, unsigned int proc_buf_sz, const char *proc_name, unsigned int proc_name_len)
@@ -130,6 +270,25 @@ b_proc_name_match(const char *proc_buf, unsigned int proc_buf_sz, const char *pr
 	return 0;
 #endif
 }
+
+/**
+ * @anchor spec_b_proc_exist_at
+ * @brief Check a specific `/proc/<pid>` status path for a process name.
+ *
+ * @pre Path NUL-terminated; procfs mounted.
+ * @param proc_name Expected process name.
+ * @param proc_name_len Length of `proc_name`.
+ * @param pid_status_path Status/comm path to inspect.
+ * @return 1 on match, 0 absent/unreadable, -1 on ENOMEM.
+ * @post No globals changed.
+ *
+ * @par Side Effects:
+ *   Opens, reads and closes a file.
+ * @par Threading and Reentrancy:
+ *   Reentrant; main-loop only.
+ * @note Read errors are treated as "process vanished"; ENOMEM is the only
+ *       fatal open result; the close return is ignored.
+ */
 
 int
 b_proc_exist_at(const char *proc_name, unsigned int proc_name_len, const char *pid_status_path)
@@ -153,6 +312,28 @@ b_proc_exist_at(const char *proc_name, unsigned int proc_name_len, const char *p
 	buf[read_sz] = '\0';
 	return b_proc_name_match(buf, (unsigned int)read_sz, proc_name, proc_name_len);
 }
+
+/**
+ * @anchor spec_b_proc_iter_next
+ * @brief Yield the next `key`/`value` line from a procfs-style buffer.
+ *
+ * @pre `iter` initialized by A55; output pointers non-NULL; buffer stable.
+ * @param iter In/out iterator.
+ * @param key Out: borrowed key pointer.
+ * @param key_len Out: key length.
+ * @param val Out: borrowed value pointer.
+ * @param val_len Out: value length.
+ * @param delimiter Byte separating key from value.
+ * @return 1 when a line was produced, 0 at end.
+ * @post `iter->pos` advanced; outputs describe the current line.
+ *
+ * @par Side Effects:
+ *   Mutates the iterator and out parameters.
+ * @par Threading and Reentrancy:
+ *   No globals; reentrant per iterator instance.
+ * @note Lines without a delimiter are skipped; empty key/value lines are
+ *       returned with length 0; returned pointers borrow the input buffer.
+ */
 
 int
 b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_len, const char **val, unsigned int *val_len, int delimiter)
@@ -193,6 +374,25 @@ b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_l
 	}
 	return 0;
 }
+
+/**
+ * @anchor spec_b_proc_exist
+ * @brief Scan `/proc` numerically for a process with the given name.
+ *
+ * @pre procfs mounted; `proc_name` non-NUL-terminated length given.
+ * @param proc_name Expected process name.
+ * @param proc_name_len Length of `proc_name`.
+ * @return Matching PID (>0), 0 not found, `(unsigned)-1` on error.
+ * @post On not-found the directory is closed; on match it remains open.
+ *
+ * @par Side Effects:
+ *   Opens/reads `/proc` and closes the directory on some paths.
+ * @par Threading and Reentrancy:
+ *   Reentrant; main-loop only.
+ * @note The first matching PID wins; the directory fd is leaked on the match
+ *       path. `errno` is cleared before iteration so stale EBADF cannot trigger
+ *       the error path.
+ */
 
 unsigned int
 b_proc_exist(const char *proc_name, unsigned int proc_name_len)

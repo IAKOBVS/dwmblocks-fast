@@ -19,6 +19,23 @@
 #ifndef BLOCKS_STRUCT_H
 #	define BLOCKS_STRUCT_H 1
 
+/**
+ * @anchor spec_g_block_ty
+ * @brief Descriptor for one status block: interval, signal, pads, writer, arg.
+ *
+ * @pre N/A (type definition).
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   None.
+ * @par Threading and Reentrancy:
+ *   Plain data type; no synchronization.
+ * @note `interval` is in seconds; `signal` is a user index; `func` receives the
+ *       shared 32-byte row buffer plus this `arg`.
+ */
+
 typedef struct {
 	char *(*func)(char *dst, unsigned int dst_len, const char *arg, unsigned short *interval);
 	const char *arg;

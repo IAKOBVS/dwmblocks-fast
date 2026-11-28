@@ -87,6 +87,37 @@ probe_binary(void)
 	return binary_ok;
 }
 
+static void handler_signal(int signum);
+
+/* Verify the fork-prep helper actually restores SIG_DFL dispositions. */
+static int
+test_reset_rt_handlers(void)
+{
+	struct sigaction sa;
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = handler_signal;
+	sa.sa_flags = SA_RESTART;
+	sigfillset(&sa.sa_mask);
+
+	printf("  [test 0] reset_rt_handlers restores SIG_DFL              ... ");
+	for (int sig = (int)SIGRTMIN; sig <= (int)SIGRTMAX; ++sig)
+		if (sigaction(sig, &sa, NULL) != 0) {
+			printf("FAIL (install)\n");
+			return 1;
+		}
+	reset_rt_handlers();
+	for (int sig = (int)SIGRTMIN; sig <= (int)SIGRTMAX; ++sig) {
+		struct sigaction cur;
+		memset(&cur, 0, sizeof(cur));
+		if (sigaction(sig, NULL, &cur) != 0 || cur.sa_handler != SIG_DFL) {
+			printf("FAIL (signal %d still handled)\n", sig);
+			return 1;
+		}
+	}
+	printf("PASS\n");
+	return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Test 1 — signal delivery (bitmask accumulation)                    */
 /* ------------------------------------------------------------------ */
@@ -396,6 +427,7 @@ main(void)
 	sigdelset(&block_all, SIGINT);
 	sigprocmask(SIG_SETMASK, &block_all, &old_block);
 
+	total_fail += test_reset_rt_handlers();
 	total_fail += test_signal_delivery();
 	total_fail += test_fork_kill_stress();
 	total_fail += test_rapid_resignal();

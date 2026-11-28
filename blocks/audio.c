@@ -24,6 +24,26 @@
 #	include "../utils.h"
 #	include "../config.h"
 
+/**
+ * @anchor spec_b_write_speaker_vol
+ * @brief Render speaker icon and volume into one status row.
+ *
+ * @pre `dst` has 32 writable bytes; `interval` writable; ALSA configured.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused; F01/M04 guarantee 32 bytes).
+ * @param unused Block argument (unused).
+ * @param interval In/out retry countdown.
+ * @return End pointer; may equal `dst` on error.
+ * @post Speaker text written, or buffer left empty; `interval` may become 60.
+ *
+ * @par Side Effects:
+ *   Reads ALSA mixer state; may initialize mixers or emit diagnostics.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note `muted == -1` and volume-read failure both set a 60-second retry;
+ *       muted-with-empty-off-icon still writes a space before the volume.
+ */
+
 char *
 b_write_speaker_vol(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)
 {
@@ -49,6 +69,26 @@ b_write_speaker_vol(char *dst, unsigned int dst_size, const char *unused, unsign
 	(void)unused;
 	return p;
 }
+
+/**
+ * @anchor spec_b_write_mic_vol
+ * @brief Render microphone icon and volume into one status row.
+ *
+ * @pre `dst` has 32 writable bytes; `interval` writable; ALSA configured.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param unused Block argument (unused).
+ * @param interval In/out retry countdown.
+ * @return End pointer; may equal `dst` on error.
+ * @post Mic text written, or buffer left empty; `interval` may become 4.
+ *
+ * @par Side Effects:
+ *   Reads/initializes ALSA mic state.
+ * @par Threading and Reentrancy:
+ *   Main-loop only.
+ * @note Volume path adds a leading space only on success; an empty off-icon
+ *       leaves the muted buffer empty.
+ */
 
 char *
 b_write_mic_vol(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)
@@ -78,6 +118,26 @@ b_write_mic_vol(char *dst, unsigned int dst_size, const char *unused, unsigned s
 }
 
 #endif
+
+/**
+ * @anchor spec_b_write_mic_exists
+ * @brief Emit `name` only when it appears in `/proc/asound/cards`.
+ *
+ * @pre `name` NUL-terminated; `dst` writable for `strlen(name) + 1` bytes.
+ * @param dst Output buffer.
+ * @param dst_size Capacity (unused).
+ * @param name Card name to search for.
+ * @param interval Countdown (unused).
+ * @return End pointer after the name, `dst` when absent, NULL after DIE.
+ * @post `dst` contains `name` only on a match.
+ *
+ * @par Side Effects:
+ *   Opens and reads a procfs file; fatal on read failure.
+ * @par Threading and Reentrancy:
+ *   Main-loop only; no globals.
+ * @note Matching is a substring search via U13, not an exact card match;
+ *       `(void)dst_size`/`(void)interval` are unreachable after `return`.
+ */
 
 char *
 b_write_mic_exists(char *dst, unsigned int dst_size, const char *name, unsigned short *interval)

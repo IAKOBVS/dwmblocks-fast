@@ -1,0 +1,1025 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import difflib
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TypeVar
+
+BASE_CFLAGS: str = (
+    "-g -O2 -flto -Wpedantic -pedantic -Wall -Wextra -Wuninitialized "
+    "-Wshadow -Warray-bounds -Wnull-dereference -Wformat -Wunused -Wwrite-strings"
+)
+BLOCK_SOURCES: tuple[str, ...] = (
+    "blocks/cat.c",
+    "blocks/time.c",
+    "blocks/ram.c",
+    "blocks/disk.c",
+    "blocks/obs.c",
+    "blocks/webcam.c",
+    "blocks/audio-alsa.c",
+    "blocks/audio.c",
+    "blocks/gpu-nvidia.c",
+    "blocks/cpu.c",
+)
+REQ_SOURCES: tuple[str, ...] = (
+    "blocks/temp.c",
+    "blocks/procfs.c",
+    "blocks/shell.c",
+)
+HEADERS: tuple[str, ...] = (
+    "config.h",
+    "blocks.h",
+    "cpu-temp-file.generated.h",
+    "macros.h",
+    "utils.h",
+    "path.h",
+    "dwmblocks-fast.h",
+)
+CONFIG_FILES: tuple[str, ...] = ("config.h", "blocks.h", "config.mk")
+DISABLE_MACROS: Mapping[str, str] = {
+    "cuda": "USE_CUDA",
+    "x11": "USE_X11",
+    "alsa": "USE_ALSA",
+}
+DISABLE_VARS: Mapping[str, str] = {
+    "cuda": "LDFLAGS_CUDA",
+    "x11": "LDFLAGS_X11",
+    "alsa": "LDFLAGS_ALSA",
+}
+ASSIGN_RE: re.Pattern[str] = re.compile(
+    r"^(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*(?P<op>\+=|\?=|:=|=)\s*(?P<value>.*)$"
+)
+VAR_REF_RE: re.Pattern[str] = re.compile(
+    r"\$\((?P<name>[A-Za-z_][A-Za-z0-9_]*)\)"
+)
+LOCAL_C_INCLUDE_RE: re.Pattern[str] = re.compile(
+    r'^[ \t]*#[ \t]*include[ \t]+"\.\./(?P<include>[^"\n]+\.c)"', re.MULTILINE
+)
+TEST_ENGINE_STUB_RE: re.Pattern[str] = re.compile(
+    r'^[ \t]*#[ \t]*include[ \t]+"test-engine-stubs\.h"', re.MULTILINE
+)
+T = TypeVar("T")
+
+
+class BuildError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class TestSpec:
+    name: str
+    source: str
+    binary: str
+    runner: str | None
+    link_inputs: tuple[str, ...]
+    ldflags: str
+
+
+@dataclass(frozen=True)
+class ResolvedConfig:
+    cc: str
+    cppflags: str
+    cflags: str
+    ldflags: str
+    ccache_mode: str
+    ccache_launcher: str
+    link_launcher: str
+    ccache_available: bool
+    scripts: tuple[str, ...]
+    tests: tuple[TestSpec, ...]
+
+
+@dataclass(frozen=True)
+class NoOptions:
+    pass
+
+
+@dataclass(frozen=True)
+class BuildOptions:
+    targets: tuple[str, ...]
+    jobs: int | None
+    verbose: bool
+    cc: str
+    ccache_mode: str
+    ccache_link: bool
+
+
+@dataclass(frozen=True)
+class InstallOptions:
+    destdir: str
+    prefix: str
+
+
+@dataclass(frozen=True)
+class EditOptions:
+    allow_dirty: bool
+    backup: bool
+    apply: bool
+
+
+@dataclass(frozen=True)
+class BenchOptions:
+    rounds: int
+
+
+@dataclass(frozen=True)
+class CommandContext:
+    root: Path
+    cli: CliArgs
+
+
+class CliArgs(argparse.Namespace):
+    def __init__(self) -> None:
+        super().__init__()
+        self.command: str = ""
+        self.targets: list[str] = []
+        self.jobs: int | None = None
+        self.verbose: bool = False
+        self.cc: str = os.environ.get("CC", "cc")
+        self.ccache_mode: str = "auto"
+        self.ccache_link: bool = False
+        self.destdir: str = ""
+        self.prefix: str = "/usr/local"
+        self.allow_dirty_config_edit: bool = False
+        self.backup: bool = False
+        self.apply: bool = False
+        self.rounds: int = 11
+
+
+def _default_jobs() -> int | None:
+    raw = os.environ.get("JOBS")
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def _default_rounds() -> int:
+    raw = os.environ.get("BENCH_ROUNDS")
+    if raw is None:
+        return 11
+    try:
+        return int(raw)
+    except ValueError:
+        return 11
+
+
+def _command_names() -> tuple[str, ...]:
+    return (
+        "generate",
+        "build",
+        "all",
+        "options",
+        "config",
+        "init-config",
+        "disable-cuda",
+        "disable-x11",
+        "disable-alsa",
+        "clean",
+        "install",
+        "uninstall",
+        "check",
+        "test-stress",
+        "test-edge-cases",
+        "test-time",
+        "test-status",
+        "test-all",
+        "bench-blocks",
+        "typecheck",
+    )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="build.py", description="Generate and drive the dwmblocks-fast Ninja build."
+    )
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--cc", default=os.environ.get("CC", "cc"))
+    common.add_argument(
+        "--ccache",
+        dest="ccache_mode",
+        choices=("auto", "always", "never"),
+        default="auto",
+    )
+    common.add_argument("--ccache-link", action="store_true")
+    common.add_argument("-j", "--jobs", type=int, default=_default_jobs())
+    common.add_argument("-v", "--verbose", action="store_true")
+    common.add_argument("--destdir", default="")
+    common.add_argument("--prefix", default="/usr/local")
+    common.add_argument("--allow-dirty-config-edit", action="store_true")
+    common.add_argument("--backup", action="store_true")
+    common.add_argument("--apply", action="store_true")
+    common.add_argument("--rounds", type=int, default=_default_rounds())
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for name in _command_names():
+        subparser = subparsers.add_parser(name, parents=[common])
+        subparser.set_defaults(command=name)
+        if name in ("build", "all"):
+            subparser.add_argument("targets", nargs="*")
+    return parser
+
+
+def _parse_cli(argv: Sequence[str]) -> CliArgs:
+    cli = CliArgs()
+    parsed = _build_parser().parse_args(list(argv), namespace=cli)
+    if not isinstance(parsed, CliArgs):
+        raise BuildError("invalid argument namespace")
+    return parsed
+
+
+def _as_options(value: object, kind: type[T]) -> T:
+    if not isinstance(value, kind):
+        raise BuildError("internal command option mismatch")
+    return value
+
+
+def _options_for(cli: CliArgs) -> object:
+    if cli.command in ("build", "all"):
+        return BuildOptions(
+            targets=tuple(cli.targets),
+            jobs=cli.jobs,
+            verbose=cli.verbose,
+            cc=cli.cc,
+            ccache_mode=cli.ccache_mode,
+            ccache_link=cli.ccache_link,
+        )
+    if cli.command in ("install", "uninstall"):
+        return InstallOptions(destdir=cli.destdir, prefix=cli.prefix)
+    if cli.command.startswith("disable-"):
+        return EditOptions(
+            allow_dirty=cli.allow_dirty_config_edit,
+            backup=cli.backup,
+            apply=cli.apply,
+        )
+    if cli.command == "bench-blocks":
+        return BenchOptions(rounds=cli.rounds)
+    return NoOptions()
+
+
+def _obj_path(source: str) -> str:
+    return source[:-2] + ".o"
+
+
+BLOCK_OBJS: tuple[str, ...] = tuple(_obj_path(source) for source in BLOCK_SOURCES)
+REQ_OBJS: tuple[str, ...] = tuple(_obj_path(source) for source in REQ_SOURCES)
+
+
+def _replace_var(match: re.Match[str], variables: Mapping[str, str]) -> str:
+    groups = match.groupdict("")
+    return variables.get(groups["name"], "")
+
+
+def _expand_vars(value: str, variables: Mapping[str, str]) -> str:
+    current = value
+    for _ in range(16):
+        def replace(match: re.Match[str]) -> str:
+            return _replace_var(match, variables)
+
+        expanded = VAR_REF_RE.sub(replace, current)
+        if expanded == current:
+            return expanded
+        current = expanded
+    return current
+
+
+def _parse_make_vars(text: str) -> dict[str, str]:
+    variables: dict[str, str] = {}
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        match = ASSIGN_RE.match(line)
+        if match is None:
+            continue
+        groups = match.groupdict("")
+        name = groups["name"]
+        operator = groups["op"]
+        value = _expand_vars(groups["value"].strip(), variables)
+        previous = variables.get(name, "")
+        if operator == "+=":
+            variables[name] = f"{previous} {value}".strip()
+        else:
+            variables[name] = value
+    return variables
+
+
+def _included_c_objects(source: Path) -> frozenset[str]:
+    text = source.read_text(encoding="utf-8", errors="replace")
+    objects: set[str] = set()
+    for match in LOCAL_C_INCLUDE_RE.finditer(text):
+        included = match.groupdict("")["include"]
+        if included.startswith("blocks/"):
+            objects.add(_obj_path(included))
+    return frozenset(objects)
+
+
+def _uses_engine_stubs(source: Path) -> bool:
+    text = source.read_text(encoding="utf-8", errors="replace")
+    return TEST_ENGINE_STUB_RE.search(text) is not None
+
+
+def _discover_scripts(root: Path) -> tuple[str, ...]:
+    scripts_dir = root / "scripts"
+    names = sorted(
+        path.name for path in scripts_dir.glob("dwmblocks-fast-*") if path.is_file()
+    )
+    return tuple(f"bin/{name}" for name in names)
+
+
+def _discover_tests(root: Path) -> tuple[TestSpec, ...]:
+    tests_dir = root / "tests"
+    sources = sorted(
+        path for path in tests_dir.glob("test-*.c") if path.is_file()
+    )
+    specs: list[TestSpec] = []
+    for source in sources:
+        name = source.stem
+        binary = f"tests/{name}-bin"
+        runner_path = tests_dir / f"{name}-run"
+        runner = f"tests/{name}-run" if runner_path.is_file() else None
+        included = _included_c_objects(source)
+        link_inputs: tuple[str, ...]
+        if name == "test-stress":
+            link_inputs = ()
+            ldflags = "-lrt"
+        elif _uses_engine_stubs(source):
+            link_inputs = ()
+            ldflags = ""
+        else:
+            link_inputs = tuple(
+                obj for obj in (*BLOCK_OBJS, *REQ_OBJS) if obj not in included
+            )
+            ldflags = ""
+        specs.append(
+            TestSpec(
+                name=name,
+                source=source.relative_to(root).as_posix(),
+                binary=binary,
+                runner=runner,
+                link_inputs=link_inputs,
+                ldflags=ldflags,
+            )
+        )
+    return tuple(specs)
+
+
+def _validate_config(ctx: CommandContext) -> None:
+    missing = [
+        name for name in CONFIG_FILES if not (ctx.root / name).is_file()
+    ]
+    if missing:
+        joined = ", ".join(missing)
+        raise BuildError(
+            f"missing user config file(s): {joined}; copy config.def.* manually "
+            "or run 'python3 build.py init-config'"
+        )
+
+
+def _resolved_config(ctx: CommandContext) -> ResolvedConfig:
+    config_path = ctx.root / "config.mk"
+    if not config_path.is_file():
+        raise BuildError(
+            "missing config.mk; copy config.def.mk manually or run "
+            "'python3 build.py init-config'"
+        )
+    variables = _parse_make_vars(config_path.read_text(encoding="utf-8"))
+    cflags_optimize = variables.get("CFLAGS_OPTIMIZE", "")
+    ldflags_optimize = variables.get("LDFLAGS_OPTIMIZE", "")
+    ldparts = (
+        ldflags_optimize,
+        variables.get("LDFLAGS_ALSA", ""),
+        variables.get("LDFLAGS_X11", ""),
+        variables.get("LDFLAGS_CUDA", ""),
+        variables.get("LDFLAGS_FREEBSD", ""),
+        variables.get("LDFLAGS_OPENBSD", ""),
+    )
+    ccache_available = shutil.which("ccache") is not None
+    mode = ctx.cli.ccache_mode
+    if mode == "always":
+        launcher = "ccache"
+    elif mode == "never":
+        launcher = ""
+    elif ccache_available:
+        launcher = "ccache"
+    else:
+        launcher = ""
+    link_launcher = launcher if ctx.cli.ccache_link else ""
+    return ResolvedConfig(
+        cc=ctx.cli.cc,
+        cppflags=variables.get("CPPFLAGS", ""),
+        cflags=" ".join(part for part in (cflags_optimize, BASE_CFLAGS) if part),
+        ldflags=" ".join(part for part in ldparts if part),
+        ccache_mode=mode,
+        ccache_launcher=launcher,
+        link_launcher=link_launcher,
+        ccache_available=ccache_available,
+        scripts=_discover_scripts(ctx.root),
+        tests=_discover_tests(ctx.root),
+    )
+
+
+def _option_args(config: ResolvedConfig) -> str:
+    parts = [
+        f"--cc {shlex.quote(config.cc)}",
+        f"--ccache {config.ccache_mode}",
+    ]
+    if config.link_launcher:
+        parts.append("--ccache-link")
+    return " ".join(parts)
+
+
+def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
+    header_deps = " ".join(HEADERS)
+    req_deps = " ".join(REQ_OBJS)
+    block_link = " ".join((*BLOCK_OBJS, *REQ_OBJS))
+    prog_link = " ".join(("dwmblocks-fast.o", *BLOCK_OBJS, *REQ_OBJS))
+    scripts = config.scripts
+    tests = config.tests
+    lines = [
+        "ninja_required_version = 1.11",
+        f"cc = {shlex.quote(config.cc)}",
+        "cppflags = " + config.cppflags,
+        "cflags = " + config.cflags,
+        "ldflags = " + config.ldflags,
+        "ldflags_rt = -lrt",
+        "bin_dir = bin",
+        f"cc_launcher = {config.ccache_launcher}",
+        f"link_launcher = {config.link_launcher}",
+        "outdir = .",
+        "ldflags_extra =",
+        "post_link = true",
+        "extra_args =",
+        "subcommand = options",
+        "",
+        "rule regenerate_ninja",
+        "  command = python3 build.py generate",
+        "  description = REGENERATE build.ninja",
+        "  generator = 1",
+        "",
+        "rule cc_obj",
+        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $cflags $cppflags -c $src -o $out",
+        "  depfile = $out.d",
+        "  deps = gcc",
+        "  description = CC $out",
+        "",
+        "rule cc_obj_test",
+        "  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $cflags $cppflags -c $src -o $out",
+        "  depfile = $out.d",
+        "  deps = gcc",
+        "  description = CC $out",
+        "",
+        "rule link",
+        "  command = mkdir -p $outdir && $link_launcher $cc $cflags $cppflags $in -o $out $ldflags $ldflags_extra && $post_link",
+        "  description = LINK $out",
+        "",
+        "rule link_bench",
+        "  command = mkdir -p tests && $cc $cflags $cppflags $in -o $out",
+        "  description = LINK $out",
+        "",
+        "rule generate_cpu_temp",
+        "  command = ./getcpufile > $out",
+        "  description = GENERATE $out",
+        "",
+        "rule generate_scripts",
+        "  command = ./updatesig $bin_dir scripts/dwmblocks-fast-*",
+        "  description = GENERATE SCRIPTS",
+        "",
+        "rule call_build_py",
+        "  command = python3 build.py $subcommand $extra_args",
+        "  description = BUILD.PY $subcommand",
+        "",
+        "build build.ninja: regenerate_ninja build.py config.mk config.h blocks.h tests scripts",
+        "build config.stamp: phony " + " ".join(CONFIG_FILES),
+    ]
+    if not (ctx.root / "cpu-temp-file.generated.h").is_file():
+        lines.append("build cpu-temp-file.generated.h: generate_cpu_temp getcpufile")
+    for source, obj in zip(BLOCK_SOURCES, BLOCK_OBJS):
+        lines.extend(
+            [
+                f"build {obj}: cc_obj {source} {header_deps} | {req_deps}",
+                f"  src = {source}",
+            ]
+        )
+    for source in REQ_SOURCES:
+        obj = _obj_path(source)
+        lines.extend(
+            [
+                f"build {obj}: cc_obj {source} {header_deps}",
+                f"  src = {source}",
+            ]
+        )
+    lines.extend(
+        [
+            f"build dwmblocks-fast.o: cc_obj dwmblocks-fast.c {header_deps} | {req_deps}",
+            "  src = dwmblocks-fast.c",
+        ]
+    )
+    lines.extend(
+        [
+            f"build test.o: cc_obj_test dwmblocks-fast.c {header_deps} "
+            f"bin/dwmblocks-fast | {req_deps}",
+            "  src = dwmblocks-fast.c",
+        ]
+    )
+    lines.extend(
+        [
+            f"build bin/dwmblocks-fast: link {prog_link} | {header_deps}",
+            "  outdir = bin",
+            "  post_link = command -v setcap >/dev/null 2>&1 && sudo -n setcap cap_dac_read_search+ep bin/dwmblocks-fast 2>/dev/null || true",
+        ]
+    )
+    if scripts:
+        script_outputs = " ".join(scripts)
+        script_inputs = " ".join(f"scripts/{Path(script).name}" for script in scripts)
+        lines.append(
+            f"build {script_outputs}: generate_scripts config.h updatesig | {script_inputs}"
+        )
+    for spec in tests:
+        line_inputs = " ".join((spec.source, *spec.link_inputs))
+        lines.append(f"build {spec.binary}: link {line_inputs} | {header_deps}")
+        lines.append("  outdir = tests")
+        if spec.ldflags:
+            lines.append(f"  ldflags = {spec.ldflags}")
+    lines.extend(
+        [
+            f"build tests/test-run-bin: link test.o {block_link} | {header_deps}",
+            "  outdir = tests",
+            "  post_link = command -v setcap >/dev/null 2>&1 && sudo -n setcap cap_dac_read_search+ep tests/test-run-bin 2>/dev/null || true",
+        ]
+    )
+    lines.append("build tests/bench-blocks-bin: link_bench tests/bench-blocks.c | config.h blocks.h")
+    lines.extend(
+        [
+            "build options: call_build_py",
+            "  subcommand = options",
+            f"  extra_args = {_option_args(config)}",
+            "build config: call_build_py",
+            "  subcommand = config",
+            "build generate: call_build_py",
+            "  subcommand = generate",
+            "build typecheck: call_build_py",
+            "  subcommand = typecheck",
+            "build init-config: call_build_py",
+            "  subcommand = init-config",
+            "build clean: call_build_py",
+            "  subcommand = clean",
+            "build install: call_build_py",
+            "  subcommand = install",
+            "build uninstall: call_build_py",
+            "  subcommand = uninstall",
+        ]
+    )
+    for feature in ("cuda", "x11", "alsa"):
+        lines.extend(
+            [
+                f"build disable-{feature}: call_build_py",
+                f"  subcommand = disable-{feature}",
+            ]
+        )
+    all_targets = ["options", "bin/dwmblocks-fast", *scripts]
+    lines.append("build all: phony " + " ".join(all_targets))
+    lines.append("build check: phony bin/dwmblocks-fast test.o tests/test-run-bin")
+    for spec in tests:
+        lines.append(f"build {spec.name}: phony {spec.binary}")
+    test_all_targets = ["check", *(spec.name for spec in tests)]
+    lines.append("build test-all: phony " + " ".join(test_all_targets))
+    lines.append("build bench-blocks: phony tests/bench-blocks-bin")
+    lines.append("default all")
+    return lines
+
+
+def _write_ninja(ctx: CommandContext) -> ResolvedConfig:
+    _validate_config(ctx)
+    config = _resolved_config(ctx)
+    text = "\n".join(_ninja_lines(ctx, config)) + "\n"
+    (ctx.root / "build.ninja").write_text(text, encoding="utf-8")
+    return config
+
+
+def _run(ctx: CommandContext, args: tuple[str, ...]) -> int:
+    try:
+        completed = subprocess.run(args, cwd=ctx.root, check=False)
+    except OSError as exc:
+        raise BuildError(str(exc)) from exc
+    return completed.returncode
+
+
+def _cmd_generate(ctx: CommandContext, options: NoOptions) -> int:
+    _write_ninja(ctx)
+    print("generated build.ninja")
+    return 0
+
+
+def _cmd_build(ctx: CommandContext, options: BuildOptions) -> int:
+    _write_ninja(ctx)
+    targets = options.targets or ("all",)
+    args: list[str] = ["ninja", "-v"]
+    if options.jobs is not None:
+        args.extend(("-j", str(options.jobs)))
+    args.extend(targets)
+    if options.verbose:
+        print(" ".join(args))
+    return _run(ctx, tuple(args))
+
+
+def _cmd_options(ctx: CommandContext, options: NoOptions) -> int:
+    config = _resolved_config(ctx)
+    print("dwmblocks-fast build options:")
+    print(f"CPPFLAGS = {config.cppflags}")
+    print(f"CFLAGS   = {config.cflags}")
+    print(f"LDFLAGS  = {config.ldflags}")
+    print(f"CC       = {config.cc}")
+    if config.ccache_launcher:
+        print(f"ccache   = {config.ccache_launcher} ({config.ccache_mode})")
+    else:
+        print(f"ccache   = disabled ({config.ccache_mode})")
+    print(f"ninja    = {ctx.root / 'build.ninja'}")
+    return 0
+
+
+def _cmd_config(ctx: CommandContext, options: NoOptions) -> int:
+    _validate_config(ctx)
+    print("Automated configuration:")
+    print("Usage: python3 build.py [OPTION]...")
+    print("")
+    print("disable-cuda")
+    print("disable-x11")
+    print("disable-alsa")
+    print("")
+    print("For example, to disable CUDA, run:")
+    print("python3 build.py disable-cuda --apply")
+    return 0
+
+
+def _cmd_init_config(ctx: CommandContext, options: NoOptions) -> int:
+    pairs = (
+        ("config.def.h", "config.h"),
+        ("blocks.def.h", "blocks.h"),
+        ("config.def.mk", "config.mk"),
+    )
+    for source_name, target_name in pairs:
+        source = ctx.root / source_name
+        target = ctx.root / target_name
+        if target.exists():
+            print(f"kept {target_name}")
+            continue
+        if not source.is_file():
+            raise BuildError(f"missing {source_name}")
+        shutil.copyfile(source, target)
+        target.chmod(0o644)
+        print(f"created {target_name}")
+    return 0
+
+
+def _git_status(ctx: CommandContext) -> str:
+    try:
+        completed = subprocess.run(
+            (
+                "git",
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--",
+                "config.h",
+                "config.mk",
+            ),
+            cwd=ctx.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return "unavailable"
+    if completed.returncode != 0:
+        return "unavailable"
+    return completed.stdout.strip()
+
+
+def _comment_config_h(text: str, macro: str) -> str:
+    pattern = re.compile(r"(?m)^(#.*define.*" + re.escape(macro) + r".*1)$")
+    return pattern.sub(r"/* \1 */", text)
+
+
+def _comment_config_mk(text: str, variable: str) -> str:
+    pattern = re.compile(r"(?m)^(" + re.escape(variable) + r".*)$")
+    return pattern.sub(r"# \1", text)
+
+
+def _cmd_disable(
+    ctx: CommandContext, options: EditOptions, feature: str
+) -> int:
+    if feature not in DISABLE_MACROS:
+        raise BuildError(f"unknown feature: {feature}")
+    config_h = ctx.root / "config.h"
+    config_mk = ctx.root / "config.mk"
+    if not config_h.is_file() or not config_mk.is_file():
+        raise BuildError("config.h and config.mk must exist before disabling a feature")
+    status = _git_status(ctx)
+    if status and not options.allow_dirty:
+        raise BuildError(
+            "config.h/config.mk are dirty or git is unavailable; pass "
+            "--allow-dirty-config-edit to proceed"
+        )
+    print(f"affected files: {config_h}, {config_mk}")
+    old_h = config_h.read_text(encoding="utf-8")
+    old_mk = config_mk.read_text(encoding="utf-8")
+    new_h = _comment_config_h(old_h, DISABLE_MACROS[feature])
+    new_mk = _comment_config_mk(old_mk, DISABLE_VARS[feature])
+    if old_h == new_h and old_mk == new_mk:
+        print(f"{feature} is already disabled")
+        return 0
+    diffs = (
+        difflib.unified_diff(
+            old_h.splitlines(keepends=True),
+            new_h.splitlines(keepends=True),
+            fromfile=str(config_h),
+            tofile=f"{config_h} (disabled)",
+        ),
+        difflib.unified_diff(
+            old_mk.splitlines(keepends=True),
+            new_mk.splitlines(keepends=True),
+            fromfile=str(config_mk),
+            tofile=f"{config_mk} (disabled)",
+        ),
+    )
+    for diff in diffs:
+        for line in diff:
+            print(line, end="")
+    if not options.apply:
+        print("preview only; pass --apply to write changes")
+        return 0
+    if options.backup:
+        config_h.with_suffix(config_h.suffix + ".bak").write_text(
+            old_h, encoding="utf-8"
+        )
+        config_mk.with_suffix(config_mk.suffix + ".bak").write_text(
+            old_mk, encoding="utf-8"
+        )
+    config_h.write_text(new_h, encoding="utf-8")
+    config_mk.write_text(new_mk, encoding="utf-8")
+    print(f"disabled {feature}")
+    return 0
+
+
+def _remove_paths(paths: Iterable[Path]) -> None:
+    for path in paths:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            path.unlink(missing_ok=True)
+
+
+def _cmd_clean(ctx: CommandContext, options: NoOptions) -> int:
+    paths: list[Path] = []
+    patterns = (
+        "*.o",
+        "*.d",
+        "blocks/*.o",
+        "blocks/*.d",
+        "tests/*-bin",
+        "tests/*.o",
+        "tests/*.d",
+        "bin/dwmblocks-fast",
+        "bin/dwmblocks-fast-*",
+        ".ninja_deps",
+        ".ninja_log",
+        ".ninja_lock",
+        "build.ninja",
+    )
+    for pattern in patterns:
+        paths.extend(ctx.root.glob(pattern))
+    paths.extend(ctx.root / name for name in ("__pycache__", ".mypy_cache"))
+    _remove_paths(paths)
+    print("cleaned build artifacts")
+    return 0
+
+
+def _install_root(destdir: str, prefix: str) -> Path:
+    prefix_path = Path(prefix)
+    if not destdir:
+        return prefix_path
+    if prefix_path.is_absolute():
+        relative = prefix_path.relative_to(prefix_path.anchor)
+        return Path(destdir) / relative
+    return Path(destdir) / prefix_path
+
+
+def _cmd_install(ctx: CommandContext, options: InstallOptions) -> int:
+    config = _write_ninja(ctx)
+    targets = ("bin/dwmblocks-fast", *config.scripts)
+    ret = _run(ctx, ("ninja", "-v", *targets))
+    if ret != 0:
+        return ret
+    sources = tuple(ctx.root / target for target in targets)
+    for source in sources:
+        source.chmod(0o755)
+    install_bin = _install_root(options.destdir, options.prefix) / "bin"
+    install_bin.mkdir(parents=True, exist_ok=True)
+    source_names = tuple(str(source) for source in sources)
+    if shutil.which("rsync") is not None:
+        copy_command = ("rsync", "-parc", *source_names, str(install_bin))
+    else:
+        copy_command = ("cp", "-paf", *source_names, str(install_bin))
+    ret = _run(ctx, copy_command)
+    if ret != 0:
+        return ret
+    for source in sources:
+        (install_bin / source.name).chmod(0o755)
+    setcap = shutil.which("setcap")
+    sudo = shutil.which("sudo")
+    if setcap is not None and sudo is not None:
+        _run(
+            ctx,
+            (
+                sudo,
+                "-n",
+                setcap,
+                "cap_dac_read_search+ep",
+                str(install_bin / "dwmblocks-fast"),
+            ),
+        )
+    return 0
+
+
+def _cmd_uninstall(ctx: CommandContext, options: InstallOptions) -> int:
+    install_bin = _install_root(options.destdir, options.prefix) / "bin"
+    paths: list[Path] = [install_bin / "dwmblocks-fast"]
+    paths.extend(install_bin.glob("dwmblocks-fast-*"))
+    _remove_paths(paths)
+    return 0
+
+
+def _test_spec(ctx: CommandContext, name: str) -> TestSpec:
+    for spec in _resolved_config(ctx).tests:
+        if spec.name == name:
+            return spec
+    raise BuildError(f"unknown test: {name}")
+
+
+def _run_test(ctx: CommandContext, spec: TestSpec) -> int:
+    command = spec.runner if spec.runner is not None else spec.binary
+    ret = _run(ctx, (f"./{command}",))
+    label = "PASS" if ret == 0 else "FAIL"
+    print(f"{label}: {command}")
+    return ret
+
+
+def _cmd_check(ctx: CommandContext, options: NoOptions) -> int:
+    _write_ninja(ctx)
+    ret = _run(ctx, ("ninja", "-v", "tests/test-run-bin"))
+    try:
+        if ret == 0:
+            ret = _run_test(
+                ctx,
+                TestSpec(
+                    name="test-run",
+                    source="dwmblocks-fast.c",
+                    binary="tests/test-run-bin",
+                    runner="tests/test-run",
+                    link_inputs=(),
+                    ldflags="",
+                ),
+            )
+    finally:
+        _remove_paths((ctx.root / "test.o", ctx.root / "tests/test-run-bin"))
+    return ret
+
+
+def _cmd_named_test(ctx: CommandContext, options: NoOptions, name: str) -> int:
+    _write_ninja(ctx)
+    spec = _test_spec(ctx, name)
+    ret = _run(ctx, ("ninja", "-v", spec.binary))
+    if ret != 0:
+        return ret
+    return _run_test(ctx, spec)
+
+
+def _cmd_test_all(ctx: CommandContext, options: NoOptions) -> int:
+    _write_ninja(ctx)
+    ret = _run(ctx, ("ninja", "-v", "test-all"))
+    if ret != 0:
+        return ret
+    ret = _cmd_check(ctx, NoOptions())
+    if ret != 0:
+        return ret
+    for spec in _resolved_config(ctx).tests:
+        ret = _run_test(ctx, spec)
+        if ret != 0:
+            return ret
+    return 0
+
+
+def _cmd_bench(ctx: CommandContext, options: BenchOptions) -> int:
+    _write_ninja(ctx)
+    ret = _run(ctx, ("ninja", "-v", "tests/bench-blocks-bin"))
+    try:
+        if ret == 0:
+            ret = _run(ctx, ("./tests/bench-blocks-bin", str(options.rounds)))
+    finally:
+        (ctx.root / "tests/bench-blocks-bin").unlink(missing_ok=True)
+    return ret
+
+
+def _cmd_typecheck(ctx: CommandContext, options: NoOptions) -> int:
+    return _run(
+        ctx, (sys.executable, "-m", "mypy", "--config-file", "mypy.ini")
+    )
+
+
+def _run_no_options(
+    handler: Callable[[CommandContext, NoOptions], int]
+) -> Callable[[CommandContext, object], int]:
+    def wrapped(ctx: CommandContext, options: object) -> int:
+        return handler(ctx, _as_options(options, NoOptions))
+
+    return wrapped
+
+
+def _run_build(ctx: CommandContext, options: object) -> int:
+    return _cmd_build(ctx, _as_options(options, BuildOptions))
+
+
+def _run_install(ctx: CommandContext, options: object) -> int:
+    return _cmd_install(ctx, _as_options(options, InstallOptions))
+
+
+def _run_uninstall(ctx: CommandContext, options: object) -> int:
+    return _cmd_uninstall(ctx, _as_options(options, InstallOptions))
+
+
+def _run_disable(
+    feature: str,
+) -> Callable[[CommandContext, object], int]:
+    def wrapped(ctx: CommandContext, options: object) -> int:
+        return _cmd_disable(ctx, _as_options(options, EditOptions), feature)
+
+    return wrapped
+
+
+def _run_named_test(
+    name: str,
+) -> Callable[[CommandContext, object], int]:
+    def wrapped(ctx: CommandContext, options: object) -> int:
+        _as_options(options, NoOptions)
+        return _cmd_named_test(ctx, NoOptions(), name)
+
+    return wrapped
+
+
+def _run_bench(ctx: CommandContext, options: object) -> int:
+    return _cmd_bench(ctx, _as_options(options, BenchOptions))
+
+
+def _handlers() -> Mapping[str, Callable[[CommandContext, object], int]]:
+    return {
+        "generate": _run_no_options(_cmd_generate),
+        "build": _run_build,
+        "all": _run_build,
+        "options": _run_no_options(_cmd_options),
+        "config": _run_no_options(_cmd_config),
+        "init-config": _run_no_options(_cmd_init_config),
+        "disable-cuda": _run_disable("cuda"),
+        "disable-x11": _run_disable("x11"),
+        "disable-alsa": _run_disable("alsa"),
+        "clean": _run_no_options(_cmd_clean),
+        "install": _run_install,
+        "uninstall": _run_uninstall,
+        "check": _run_no_options(_cmd_check),
+        "test-stress": _run_named_test("test-stress"),
+        "test-edge-cases": _run_named_test("test-edge-cases"),
+        "test-time": _run_named_test("test-time"),
+        "test-status": _run_named_test("test-status"),
+        "test-all": _run_no_options(_cmd_test_all),
+        "bench-blocks": _run_bench,
+        "typecheck": _run_no_options(_cmd_typecheck),
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    cli = _parse_cli(args)
+    ctx = CommandContext(root=Path(__file__).resolve().parent, cli=cli)
+    handler = _handlers().get(cli.command)
+    if handler is None:
+        print(f"build.py: unknown command: {cli.command}", file=sys.stderr)
+        return 2
+    try:
+        return handler(ctx, _options_for(cli))
+    except BuildError as exc:
+        print(f"build.py: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

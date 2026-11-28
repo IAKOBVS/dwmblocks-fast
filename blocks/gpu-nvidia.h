@@ -25,6 +25,26 @@
 
 /* ../blocks/gpu.c */
 
+/**
+ * @anchor spec_b_write_gpu_all
+ * @brief Declaration for an aggregate GPU writer with no implementation in scope.
+ *
+ * @pre N/A (no definition).
+ * @param dst Nominal output buffer (declaration only).
+ * @param dst_size Nominal capacity (declaration only).
+ * @param unused Nominal block argument (declaration only).
+ * @param interval Nominal countdown pointer (declaration only).
+ * @return Declared `char *`; no observed behavior.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   None today; linking any caller would fail.
+ * @par Threading and Reentrancy:
+ *   No implementation to characterize.
+ * @note FLAG: declaration exists at `blocks/gpu-nvidia.h:29` but no definition
+ *       exists; current aggregate behavior lives in A37 (`b_write_gpus`).
+ */
+
 char *
 b_write_gpu_all(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval);
 char *
