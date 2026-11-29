@@ -4,6 +4,12 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-disk-bin tests/test-blocks-disk.c
  */
 
+/* Spec contracts exercised here:
+ * spec_b_mountpoint spec_b_mountpoint_home_fd spec_b_mountpoint_root_fd
+ * spec_b_statvfs spec_b_statvfs_time spec_b_write_disk_usage_free
+ * spec_b_write_disk_usage_percent
+ */
+
 #define NDEBUG 1
 #include "test-support.h"
 #include "test-fs-mocks.h"

@@ -37,7 +37,7 @@
  *   None; `#undef`ed at the end of `audio-alsa.c`.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
- * @note Any other direction value triggers DIE in A04/A06/A07.
+ * @note Any other direction value triggers DIE in b_audio_alsa_init_internal/b_read_audio_alsa_vol/b_read_audio_alsa_muted.
  */
 
 #	define B_AUDIO_ALSA_PLAYBACK 1
@@ -54,7 +54,7 @@
  *   None; `#undef`ed at the end of `audio-alsa.c`.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
- * @note Pairs with AM01 in AT01/A04/A06/A07.
+ * @note Pairs with B_AUDIO_ALSA_PLAYBACK in b_audio_alsa_ty/b_audio_alsa_init_internal/b_read_audio_alsa_vol/b_read_audio_alsa_muted.
  */
 
 #	define B_AUDIO_ALSA_CAPTURE  2
@@ -101,10 +101,10 @@ typedef struct {
  * @post N/A.
  *
  * @par Side Effects:
- *   Mutated by A01/A04/A06/A07.
+ *   Mutated by b_audio_alsa_cleanup_one/b_audio_alsa_init_internal/b_read_audio_alsa_vol/b_read_audio_alsa_muted.
  * @par Threading and Reentrancy:
  *   Global mutable state; main-loop only.
- * @note Direction is AM01; pointer and flag fields are zero-initialized.
+ * @note Direction is B_AUDIO_ALSA_PLAYBACK; pointer and flag fields are zero-initialized.
  */
 
 b_audio_alsa_ty b_audio_alsa_speaker = { .card = "default", .selem_name = "Master", .playback_or_capture = B_AUDIO_ALSA_PLAYBACK },
@@ -118,10 +118,10 @@ b_audio_alsa_ty b_audio_alsa_speaker = { .card = "default", .selem_name = "Maste
  * @post N/A.
  *
  * @par Side Effects:
- *   Mutated by A01/A04/A06/A07.
+ *   Mutated by b_audio_alsa_cleanup_one/b_audio_alsa_init_internal/b_read_audio_alsa_vol/b_read_audio_alsa_muted.
  * @par Threading and Reentrancy:
  *   Global mutable state; main-loop only.
- * @note Direction is AM02; mic and speaker initialize independently.
+ * @note Direction is B_AUDIO_ALSA_CAPTURE; mic and speaker initialize independently.
  */
 
                 b_audio_alsa_mic = { .card = "default", .selem_name = "Capture", .playback_or_capture = B_AUDIO_ALSA_CAPTURE };
@@ -139,7 +139,7 @@ b_audio_alsa_ty b_audio_alsa_speaker = { .card = "default", .selem_name = "Maste
  *   Closes the mixer handle and frees the selem id.
  * @par Threading and Reentrancy:
  *   Main-loop only; ALSA handles are not shared with handlers; safe to call twice.
- * @note Does not clear `elem` or cached volume/mute fields; invoked from A04/A06/A07
+ * @note Does not clear `elem` or cached volume/mute fields; invoked from b_audio_alsa_init_internal/b_read_audio_alsa_vol/b_read_audio_alsa_muted
  *       error paths.
  */
 
@@ -161,7 +161,7 @@ b_audio_alsa_cleanup_one(b_audio_alsa_ty *audio_alsa)
  * @anchor spec_b_audio_alsa_cleanup
  * @brief Clean both global ALSA mixer states.
  *
- * @pre AG01/AG02 exist (statically zeroed initially).
+ * @pre b_audio_alsa_speaker/b_audio_alsa_mic exist (statically zeroed initially).
  * @return void; no value.
  * @post Speaker and mic mixer states are cleaned.
  *
@@ -169,7 +169,7 @@ b_audio_alsa_cleanup_one(b_audio_alsa_ty *audio_alsa)
  *   Closes both mixers and frees both selem ids.
  * @par Threading and Reentrancy:
  *   Main-loop only; idempotent.
- * @note Calls A01 twice; used by A03 and by ALSA failure paths.
+ * @note Calls b_audio_alsa_cleanup_one twice; used by b_audio_alsa_err and by ALSA failure paths.
  * @param void No parameters.
  */
 
@@ -184,7 +184,7 @@ b_audio_alsa_cleanup(void)
  * @anchor spec_b_audio_alsa_err
  * @brief Diagnose the last ALSA errors and clean up both mixers.
  *
- * @pre AG01/AG02 `ret` fields contain recent ALSA error codes.
+ * @pre b_audio_alsa_speaker/b_audio_alsa_mic `ret` fields contain recent ALSA error codes.
  * @return void; no value.
  * @post Diagnostics emitted; both mixer states cleaned.
  *
@@ -193,7 +193,7 @@ b_audio_alsa_cleanup(void)
  * @par Threading and Reentrancy:
  *   Main-loop error path; uses `fprintf`, not signal-safe.
  * @note Prints both errors even when only one device failed; used through
- *       `DIE_DO(A03())`.
+ *       `DIE_DO(b_audio_alsa_err())`.
  * @param void No parameters.
  */
 
@@ -209,22 +209,22 @@ b_audio_alsa_err(void)
  * @anchor spec_b_audio_alsa_init_internal
  * @brief Open and configure one ALSA mixer for playback or capture.
  *
- * @pre `audio_alsa` writable; `card` NUL-terminated; direction is AM01 or AM02.
+ * @pre `audio_alsa` writable; `card` NUL-terminated; direction is B_AUDIO_ALSA_PLAYBACK or B_AUDIO_ALSA_CAPTURE.
  * @param audio_alsa Mixer state to initialize.
  * @param card ALSA card name.
- * @param playback_or_capture AM01 playback or AM02 capture selector.
+ * @param playback_or_capture B_AUDIO_ALSA_PLAYBACK playback or B_AUDIO_ALSA_CAPTURE capture selector.
  * @return 0 on success; -1 when the selem is absent, direction is invalid, or
  *         a fatal error occurred.
  * @post On success `handle`, `sid`, `elem`, volume ranges, `has_mute` and `init`
  *       are populated.
  *
  * @par Side Effects:
- *   Opens ALSA resources; may print/assert through DIE and may call A01/A03.
+ *   Opens ALSA resources; may print/assert through DIE and may call b_audio_alsa_cleanup_one/b_audio_alsa_err.
  * @par Threading and Reentrancy:
  *   Main-loop only; no locking around ALSA calls.
  * @note The direction check mixes the parameter for playback and the state field
  *       for capture; they agree in normal use. Failures after open do not leak
- *       because A03 cleans both globals.
+ *       because b_audio_alsa_err cleans both globals.
  */
 
 int
@@ -271,14 +271,14 @@ b_audio_alsa_init_internal(b_audio_alsa_ty *audio_alsa, const char *card, int pl
  *
  * @pre `audio_alsa->card` and `audio_alsa->playback_or_capture` are set.
  * @param audio_alsa Mixer state to initialize.
- * @return A04's result.
- * @post As A04.
+ * @return b_audio_alsa_init_internal's result.
+ * @post As b_audio_alsa_init_internal.
  *
  * @par Side Effects:
- *   Those of A04.
+ *   Those of b_audio_alsa_init_internal.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note No override is possible at call time; AG01/AG02 provide the defaults.
+ * @note No override is possible at call time; b_audio_alsa_speaker/b_audio_alsa_mic provide the defaults.
  */
 
 int
@@ -300,7 +300,7 @@ b_audio_alsa_init(b_audio_alsa_ty *audio_alsa)
  * @post `curr_vol` and `ret` updated; `init` may become 1.
  *
  * @par Side Effects:
- *   Handles ALSA events and reads mixer state; may clean up via A03.
+ *   Handles ALSA events and reads mixer state; may clean up via b_audio_alsa_err.
  * @par Threading and Reentrancy:
  *   Main-loop only; no locking.
  * @note Uses integer truncation; values above 100 are not clamped; `max_vol ==
@@ -340,7 +340,7 @@ b_read_audio_alsa_vol(b_audio_alsa_ty *audio_alsa)
  * @post `ret` updated; `init` may become 1.
  *
  * @par Side Effects:
- *   Handles ALSA events and reads the switch; may clean up via A03.
+ *   Handles ALSA events and reads the switch; may clean up via b_audio_alsa_err.
  * @par Threading and Reentrancy:
  *   Main-loop only; no locking.
  * @note ALSA switch value 0 means muted; devices without a mute switch always
@@ -373,14 +373,14 @@ b_read_audio_alsa_muted(b_audio_alsa_ty *audio_alsa)
 
 /**
  * @anchor spec_b_read_mic_vol
- * @brief Read microphone volume from AG02.
+ * @brief Read microphone volume from b_audio_alsa_mic.
  *
- * @pre AG02 available or initializable.
- * @return A06's result.
- * @post As A06 for the mic state.
+ * @pre b_audio_alsa_mic available or initializable.
+ * @return b_read_audio_alsa_vol's result.
+ * @post As b_read_audio_alsa_vol for the mic state.
  *
  * @par Side Effects:
- *   Those of A06.
+ *   Those of b_read_audio_alsa_vol.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Mic and speaker states initialize independently.
@@ -395,14 +395,14 @@ b_read_mic_vol(void)
 
 /**
  * @anchor spec_b_read_speaker_vol
- * @brief Read speaker volume from AG01.
+ * @brief Read speaker volume from b_audio_alsa_speaker.
  *
- * @pre AG01 available or initializable.
- * @return A06's result.
- * @post As A06 for the speaker state.
+ * @pre b_audio_alsa_speaker available or initializable.
+ * @return b_read_audio_alsa_vol's result.
+ * @post As b_read_audio_alsa_vol for the speaker state.
  *
  * @par Side Effects:
- *   Those of A06.
+ *   Those of b_read_audio_alsa_vol.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Shares no initialization state with the mic.
@@ -417,14 +417,14 @@ b_read_speaker_vol(void)
 
 /**
  * @anchor spec_b_read_mic_muted
- * @brief Read microphone mute state from AG02.
+ * @brief Read microphone mute state from b_audio_alsa_mic.
  *
- * @pre AG02 available or initializable.
- * @return A07's result.
- * @post As A07 for the mic state.
+ * @pre b_audio_alsa_mic available or initializable.
+ * @return b_read_audio_alsa_muted's result.
+ * @post As b_read_audio_alsa_muted for the mic state.
  *
  * @par Side Effects:
- *   Those of A07.
+ *   Those of b_read_audio_alsa_muted.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note A device without a mute switch reports unmuted.
@@ -439,14 +439,14 @@ b_read_mic_muted(void)
 
 /**
  * @anchor spec_b_read_speaker_muted
- * @brief Read speaker mute state from AG01.
+ * @brief Read speaker mute state from b_audio_alsa_speaker.
  *
- * @pre AG01 available or initializable.
- * @return A07's result.
- * @post As A07 for the speaker state.
+ * @pre b_audio_alsa_speaker available or initializable.
+ * @return b_read_audio_alsa_muted's result.
+ * @post As b_read_audio_alsa_muted for the speaker state.
  *
  * @par Side Effects:
- *   Those of A07.
+ *   Those of b_read_audio_alsa_muted.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note A device without a mute switch reports unmuted.

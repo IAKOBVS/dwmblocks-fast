@@ -53,7 +53,7 @@
  *   Performs directory enumeration and may allocate heap memory.
  * @par Threading and Reentrancy:
  *   Reentrant; uses only caller inputs and local state.
- * @note F21 calls this only for args containing `/sys/`; returned literals may be
+ * @note g_paths_sysfs_resolve calls this only for args containing `/sys/`; returned literals may be
  *       leaked by design for process lifetime.
  */
 

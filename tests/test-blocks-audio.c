@@ -4,6 +4,16 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-audio-bin tests/test-blocks-audio.c
  */
 
+/* Spec contracts exercised here:
+ * spec_B_AUDIO_ALSA_CAPTURE spec_B_AUDIO_ALSA_PLAYBACK
+ * spec_b_audio_alsa_cleanup spec_b_audio_alsa_cleanup_one
+ * spec_b_audio_alsa_err spec_b_audio_alsa_init
+ * spec_b_audio_alsa_init_internal spec_b_audio_alsa_mic
+ * spec_b_audio_alsa_speaker spec_b_read_audio_alsa_muted
+ * spec_b_read_audio_alsa_vol spec_b_read_mic_muted spec_b_read_mic_vol
+ * spec_b_read_speaker_muted spec_b_read_speaker_vol
+ */
+
 #define _GNU_SOURCE 1
 #include "test-support.h"
 #include "test-fs-mocks.h"

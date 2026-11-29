@@ -32,7 +32,7 @@
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A70 from A69; read by A70.
+ *   Written by b_read_time from b_time_init; read by b_read_time.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Captured once, so DST transitions are not reflected later.
@@ -53,7 +53,7 @@ static time_t utc_off = -1;
  * @par Threading and Reentrancy:
  *   Uses non-thread-safe `localtime`; called once from the main loop.
  * @note -1 is also a theoretical valid offset, so failure and offset conflate;
- *       A70 caches whichever value is returned.
+ *       b_read_time caches whichever value is returned.
  * @param void No parameters.
  */
 
@@ -79,10 +79,10 @@ b_time_init(void)
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A70; read by A71/A72.
+ *   Written by b_read_time; read by b_write_time/b_write_date.
  * @par Threading and Reentrancy:
  *   Main-loop global; not thread-safe.
- * @note A71 and A72 in the same tick each call A70 and overwrite this buffer.
+ * @note b_write_time and b_write_date in the same tick each call b_read_time and overwrite this buffer.
  */
 
 static struct tm g_tm;
@@ -91,14 +91,14 @@ static struct tm g_tm;
  * @anchor spec_b_read_time
  * @brief Fill the shared `struct tm` with local time using the cached offset.
  *
- * @pre `g_tm` writable; AG23 initially -1.
- * @return Pointer to AG24, or NULL on failure.
- * @post AG23 cached; AG24 filled.
+ * @pre `g_tm` writable; utc_off initially -1.
+ * @return Pointer to g_tm, or NULL on failure.
+ * @post utc_off cached; g_tm filled.
  *
  * @par Side Effects:
- *   Reads clock; mutates AG23/AG24.
+ *   Reads clock; mutates utc_off/g_tm.
  * @par Threading and Reentrancy:
- *   `gmtime_r` is thread-safe, but AG24 is shared; main-loop only.
+ *   `gmtime_r` is thread-safe, but g_tm is shared; main-loop only.
  * @note A fixed offset means DST transitions during a long-running process are
  *       not reflected; `time_t` addition may overflow in extreme cases.
  * @param void No parameters.
@@ -134,11 +134,11 @@ b_read_time(void)
  * @post Time text written; `interval` set.
  *
  * @par Side Effects:
- *   Those of A70; writes `dst` and `interval`.
+ *   Those of b_read_time; writes `dst` and `interval`.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Hour 0 becomes 12 AM and hour 12 becomes 12 PM; `tm_sec == 0` yields
- *       interval 60, overriding G28's configured 59.
+ *       interval 60, overriding g_blocks's configured 59.
  */
 
 char *
@@ -190,7 +190,7 @@ b_write_time(char *dst, unsigned int dst_size, const char *unused, unsigned shor
  * @anchor spec_b_write_date
  * @brief Render weekday, day, month and year, and align to midnight.
  *
- * @pre As A71.
+ * @pre As b_write_time.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
@@ -199,11 +199,11 @@ b_write_time(char *dst, unsigned int dst_size, const char *unused, unsigned shor
  * @post Date text written; `interval` clamped.
  *
  * @par Side Effects:
- *   Those of A70; writes `dst` and `interval`.
+ *   Those of b_read_time; writes `dst` and `interval`.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note The unsigned-short clamp means waits longer than 65535 seconds are
- *       split; years beyond 9999 print more digits via U02.
+ *       split; years beyond 9999 print more digits via u_utoa_p.
  */
 
 char *

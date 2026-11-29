@@ -42,7 +42,7 @@
  * @par Threading and Reentrancy:
  *   Main-loop only; `popen`/`pclose` are not async-signal-safe; no globals.
  * @note `dst_size == 0` would convert `-1` into a huge read count; configuration
- *       must supply a positive capacity (32 from F01/M04). Command exit status
+ *       must supply a positive capacity (32 from g_getcmd/G_STATUSBLOCKLEN). Command exit status
  *       is not inspected beyond `pclose`'s return.
  */
 

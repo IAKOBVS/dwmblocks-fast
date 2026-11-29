@@ -71,8 +71,8 @@ u_ulltoa_p(unsigned long long num, char *buf)
  * @par Side Effects:
  *   Writes into `dst`.
  * @par Threading and Reentrancy:
- *   Reentrant wrapper around U01; no globals.
- * @note Widens `unsigned` to `unsigned long long`; relies on U01's no-terminator
+ *   Reentrant wrapper around u_ulltoa_p; no globals.
+ * @note Widens `unsigned` to `unsigned long long`; relies on u_ulltoa_p's no-terminator
  *       convention.
  */
 
@@ -196,7 +196,7 @@ u_isdigit(int c)
  *   Writes through `end` only.
  * @par Threading and Reentrancy:
  *   Pure apart from `end`; no globals; reentrant.
- * @note Leading whitespace is skipped with MH10; a leading '-' yields 0 rather
+ * @note Leading whitespace is skipped with MAX; a leading '-' yields 0 rather
  *       than a wrapped value.
  */
 
@@ -218,13 +218,13 @@ u_strtoull10(const char *p, const char **endp)
  * @pre `s` readable; `end` writable when non-NULL.
  * @param s Input string.
  * @param end Optional out parameter for the first unconsumed byte.
- * @return Parsed unsigned value with U06's sign and saturation behavior.
+ * @return Parsed unsigned value with u_strtoull10's sign and saturation behavior.
  * @post `*end` updated when provided.
  *
  * @par Side Effects:
  *   Writes through `end` only.
  * @par Threading and Reentrancy:
- *   Reentrant wrapper around U06.
+ *   Reentrant wrapper around u_strtoull10.
  * @note Truncates to `unsigned` if the saturated 64-bit result exceeds its range.
  */
 
@@ -240,7 +240,7 @@ u_strtou10(const char *p, const char **endp)
  *
  * @pre `s` readable and NUL-terminated.
  * @param s String to convert.
- * @return Parsed value using U06 semantics, including whitespace and sign.
+ * @return Parsed value using u_strtoull10 semantics, including whitespace and sign.
  * @post No state changes.
  *
  * @par Side Effects:
@@ -263,14 +263,14 @@ u_atoull10(const char *p)
  *
  * @pre `s` readable and NUL-terminated.
  * @param s String to convert.
- * @return Parsed value using U07 semantics.
+ * @return Parsed value using u_strtou10 semantics.
  * @post No state changes.
  *
  * @par Side Effects:
  *   None.
  * @par Threading and Reentrancy:
  *   Pure and reentrant.
- * @note Thin wrapper over U08 with a narrowing cast.
+ * @note Thin wrapper over u_atoull10 with a narrowing cast.
  */
 
 static ATTR_INLINE unsigned int
@@ -294,7 +294,7 @@ u_atou10(const char *p)
  *   Writes into `dst`.
  * @par Threading and Reentrancy:
  *   Reentrant with distinct buffers; no globals.
- * @note Used by F05 to fill one 32-byte block row safely.
+ * @note Used by g_internal_getcmds to fill one 32-byte block row safely.
  */
 
 static ATTR_INLINE char *
@@ -355,7 +355,7 @@ u_mempcpy(char *dst, const char *src, size_t n)
  *   Writes into `dst`.
  * @par Threading and Reentrancy:
  *   Reentrant with distinct buffers; no globals.
- * @note Implemented via U11/U13-style helpers rather than libc `stpcpy`.
+ * @note Implemented via u_mempcpy/u_strstr_len-style helpers rather than libc `stpcpy`.
  */
 
 static ATTR_INLINE char *
@@ -416,7 +416,7 @@ u_strstr_len(const char *hs, size_t hs_len, const char *ne, size_t ne_len)
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constants.
- * @note Used by U14/U15 and by A59 for KiB-to-bytes conversion; values are
+ * @note Used by u_humanize/u_write_humanized and by b_read_ram_usage_available for KiB-to-bytes conversion; values are
  *       `unsigned long long`.
  */
 
@@ -441,7 +441,7 @@ u_strstr_len(const char *hs, size_t hs_len, const char *ne, size_t ne_len)
  *   Writes into `dst`.
  * @par Threading and Reentrancy:
  *   Pure and reentrant.
- * @note Used by A26/A27/A37/A38; chooses scaling by magnitude thresholds.
+ * @note Used by b_read_disk_usage_percent/b_write_disk_usage_free/b_write_gpus/b_write_gpu_temp; chooses scaling by magnitude thresholds.
  */
 
 static ATTR_MAYBE_UNUSED unsigned long long
@@ -490,7 +490,7 @@ u_humanize(unsigned long long *size)
  *   Writes into `dst`.
  * @par Threading and Reentrancy:
  *   Reentrant with caller-owned buffers; no globals.
- * @note Formats e.g. "1.5G" or "900K" using U14's scaling; clamps to capacity.
+ * @note Formats e.g. "1.5G" or "900K" using u_humanize's scaling; clamps to capacity.
  */
 
 static ATTR_MAYBE_UNUSED char *

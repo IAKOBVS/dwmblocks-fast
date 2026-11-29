@@ -13,6 +13,8 @@
  *      $(OBJS) $(REQ) $(LDFLAGS)
  */
 
+/* spec_DIE: fatal-error paths are asserted in child processes. */
+
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>

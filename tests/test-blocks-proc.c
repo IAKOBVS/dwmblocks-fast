@@ -4,6 +4,11 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-proc-bin tests/test-blocks-proc.c
  */
 
+/* Spec contracts exercised here:
+ * spec_b_obs_open_pid spec_b_obs_recording_pid spec_b_proc_iter
+ * spec_b_write_obs
+ */
+
 #define NDEBUG 1
 #include "test-support.h"
 #include "test-fs-mocks.h"

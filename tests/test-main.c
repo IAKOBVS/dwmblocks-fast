@@ -6,6 +6,12 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-main-bin tests/test-main.c -lX11
  */
 
+/* Spec contracts exercised here:
+ * spec_g_restart spec_g_signal_mask spec_g_status_changed
+ * spec_g_status_changed_len spec_g_status_cleanup spec_g_status_init
+ * spec_g_write_dst
+ */
+
 #define NDEBUG 1
 #define TEST 1
 #define _GNU_SOURCE 1

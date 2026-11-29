@@ -71,7 +71,7 @@ value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char *key, 
  * @anchor spec_b_proc_value_get
  * @brief Return a pointer to the value following a key in a procfs buffer.
  *
- * @pre As A45.
+ * @pre As value_get.
  * @param procfs_buf Start of the buffer.
  * @param procfs_buf_len Number of valid bytes.
  * @param key Key to locate.
@@ -317,7 +317,7 @@ b_proc_exist_at(const char *proc_name, unsigned int proc_name_len, const char *p
  * @anchor spec_b_proc_iter_next
  * @brief Yield the next `key`/`value` line from a procfs-style buffer.
  *
- * @pre `iter` initialized by A55; output pointers non-NULL; buffer stable.
+ * @pre `iter` initialized by b_proc_iter_init; output pointers non-NULL; buffer stable.
  * @param iter In/out iterator.
  * @param key Out: borrowed key pointer.
  * @param key_len Out: key length.

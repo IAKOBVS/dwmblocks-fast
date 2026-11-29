@@ -35,7 +35,7 @@
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A25; read by A26–A28.
+ *   Written by b_read_statvfs; read by b_read_disk_usage_percent, b_write_disk_usage_free, b_write_disk_usage_percent.
  * @par Threading and Reentrancy:
  *   Main-loop global; not thread-safe.
  * @note Refreshed when the coarse second or mountpoint pointer changes.
@@ -52,7 +52,7 @@ static struct statvfs b_statvfs;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A25.
+ *   Written by b_read_statvfs.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Equal strings at different addresses force a refresh.
@@ -61,7 +61,7 @@ static struct statvfs b_statvfs;
 static const char *b_mountpoint;
 /**
  * @anchor spec_b_statvfs_time
- * @brief Coarse-second generation for AG10; initially `(unsigned)-1`.
+ * @brief Coarse-second generation for b_statvfs; initially `(unsigned)-1`.
  *
  * @pre N/A.
  * @param N/A Not a function.
@@ -69,7 +69,7 @@ static const char *b_mountpoint;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A25 from `g_time`.
+ *   Written by b_read_statvfs from `g_time`.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Within-second filesystem changes are not observed by disk blocks.
@@ -86,10 +86,10 @@ static unsigned int b_statvfs_time = (unsigned int)-1;
  * @post N/A.
  *
  * @par Side Effects:
- *   Opened by A23 via A24.
+ *   Opened by b_fd_init via b_mountpoint_getfd.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note Independent of AG14; never closed explicitly.
+ * @note Independent of b_mountpoint_home_fd; never closed explicitly.
  */
 
 static int b_mountpoint_root_fd = -1;
@@ -103,7 +103,7 @@ static int b_mountpoint_root_fd = -1;
  * @post N/A.
  *
  * @par Side Effects:
- *   Opened by A23 via A24.
+ *   Opened by b_fd_init via b_mountpoint_getfd.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Other mountpoints use path-based `statvfs` instead.
@@ -143,10 +143,10 @@ b_fd_init(const char *file, int *fdp)
  * @pre `mountpoint` NUL-terminated.
  * @param mountpoint Configured mountpoint.
  * @return fd > 0 cached fd, 0 unknown mountpoint, -1 open failure.
- * @post AG13/AG14 may be set.
+ * @post b_mountpoint_root_fd/b_mountpoint_home_fd may be set.
  *
  * @par Side Effects:
- *   Those of A23.
+ *   Those of b_fd_init.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Comparison is exact; `/home/` falls back to path-based `statvfs`.
@@ -166,14 +166,14 @@ b_mountpoint_getfd(const char *mountpoint)
  * @anchor spec_b_read_statvfs
  * @brief Return current filesystem statistics, cached by second and mountpoint.
  *
- * @pre `sfs` writable; `g_time` maintained by F13.
+ * @pre `sfs` writable; `g_time` maintained by g_ticks_advance.
  * @param mountpoint Cache key and path.
- * @param sfs Output struct (normally AG10).
+ * @param sfs Output struct (normally b_statvfs).
  * @return 0 on success, -1 after DIE.
- * @post AG10 holds current stats; AG11/AG12 hold the cache key.
+ * @post b_statvfs holds current stats; b_mountpoint/b_statvfs_time hold the cache key.
  *
  * @par Side Effects:
- *   Calls `statvfs`/`fstatvfs`; writes AG10–AG12; may print/assert via DIE.
+ *   Calls `statvfs`/`fstatvfs`; writes b_statvfs, b_mountpoint, b_statvfs_time; may print/assert via DIE.
  * @par Threading and Reentrancy:
  *   Main-loop only; cache is not thread-safe.
  * @note The key uses pointer identity of `mountpoint`, so equal strings at
@@ -208,10 +208,10 @@ b_read_statvfs(const char *mountpoint, struct statvfs *sfs)
  * @pre Valid mountpoint.
  * @param mountpoint Filesystem path.
  * @return Percent used (0–100), or `(unsigned)-1` after DIE.
- * @post AG10–AG12 possibly refreshed.
+ * @post b_statvfs, b_mountpoint, b_statvfs_time possibly refreshed.
  *
  * @par Side Effects:
- *   Those of A25.
+ *   Those of b_read_statvfs.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Uses `f_bfree`, not `f_bavail`, so reserved blocks count as used.
@@ -241,7 +241,7 @@ b_read_disk_usage_percent(const char *mountpoint)
  * @post Humanized free bytes in `dst`.
  *
  * @par Side Effects:
- *   Those of A25.
+ *   Those of b_read_statvfs.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Computes `f_bsize * f_bavail`; sub-kilobyte values print as raw bytes.
@@ -270,7 +270,7 @@ b_write_disk_usage_free(char *dst, unsigned int dst_size, const char *mountpoint
  * @post Decimal percent in `dst`.
  *
  * @par Side Effects:
- *   Those of A25/A26.
+ *   Those of b_read_statvfs/b_read_disk_usage_percent.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note A zero-block filesystem renders `"0"`.

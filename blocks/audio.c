@@ -30,7 +30,7 @@
  *
  * @pre `dst` has 32 writable bytes; `interval` writable; ALSA configured.
  * @param dst Output buffer.
- * @param dst_size Capacity (unused; F01/M04 guarantee 32 bytes).
+ * @param dst_size Capacity (unused; g_getcmd/G_STATUSBLOCKLEN guarantee 32 bytes).
  * @param unused Block argument (unused).
  * @param interval In/out retry countdown.
  * @return End pointer; may equal `dst` on error.
@@ -135,7 +135,7 @@ b_write_mic_vol(char *dst, unsigned int dst_size, const char *unused, unsigned s
  *   Opens and reads a procfs file; fatal on read failure.
  * @par Threading and Reentrancy:
  *   Main-loop only; no globals.
- * @note Matching is a substring search via U13, not an exact card match;
+ * @note Matching is a substring search via u_strstr_len, not an exact card match;
  *       `(void)dst_size`/`(void)interval` are unreachable after `return`.
  */
 

@@ -14,6 +14,10 @@
  *   cc -o tests/test-stress-bin tests/test-stress.c -lrt
  */
 
+/* Spec contracts exercised here:
+ * spec_G_SIGNAL_MAX spec_g_signal_mask spec_sigset_rt
+ */
+
 #define _GNU_SOURCE
 #include <signal.h>
 #include <unistd.h>

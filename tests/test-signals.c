@@ -6,6 +6,11 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-signals-bin tests/test-signals.c -lX11
  */
 
+/* Spec contracts exercised here:
+ * spec_B_SIGNAL spec_DIE spec_G_SIGNAL_MAX spec_SIGMINUS spec_g_restart
+ * spec_g_signal_mask spec_sigset_empty spec_sigset_rt
+ */
+
 #define NDEBUG 1
 #define _GNU_SOURCE 1
 #include "test-support.h"

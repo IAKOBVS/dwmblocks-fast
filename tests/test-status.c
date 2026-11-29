@@ -11,6 +11,12 @@
  *   cc -o tests/test-status-bin tests/test-status.c $(OBJS) $(REQ) $(LDFLAGS)
  */
 
+/* Spec contracts exercised here:
+ * spec_B_PAD_LEFT spec_B_PAD_RIGHT spec_B_STATUSBLOCKS_LEN
+ * spec_G_STATUSLEN spec_compare_interval_and_signal spec_g_status_str
+ * spec_g_status_str_len spec_g_statusblocks
+ */
+
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <string.h>

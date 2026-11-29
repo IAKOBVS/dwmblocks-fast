@@ -4,6 +4,14 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-gpu-bin tests/test-blocks-gpu.c
  */
 
+/* Spec contracts exercised here:
+ * spec_NVML_HEADER spec_b_gpu spec_b_gpu_cleanup spec_b_gpu_err
+ * spec_b_gpu_nvmlDeviceGetTemperature spec_b_gpu_read_temp
+ * spec_b_gpu_read_usage spec_b_gpu_read_usage_power
+ * spec_b_gpu_read_usage_vram spec_b_gpu_temp_fd spec_b_write_gpu_usage
+ * spec_b_write_gpu_usage_power spec_b_write_gpu_usage_vram
+ */
+
 #define _GNU_SOURCE 1
 #include "test-support.h"
 

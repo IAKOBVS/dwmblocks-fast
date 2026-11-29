@@ -171,7 +171,8 @@ test_humanize(void)
 	TEST_CHECK_EQ(size, 512ULL, "below KiB leaves size unchanged");
 }
 
-/* Unanchored macros from macros.h. */
+/* spec_LEN spec_S_LEN spec_MIN spec_MAX spec_S_LITERAL spec_U_units
+ * spec_likely spec_unlikely spec_io_fileno */
 static void
 test_macros(void)
 {
@@ -181,6 +182,13 @@ test_macros(void)
 	TEST_CHECK_EQ(S_LEN("hello"), 5, "S_LEN");
 	TEST_CHECK_EQ(MIN(3, 7), 3, "MIN");
 	TEST_CHECK_EQ(MAX(3, 7), 7, "MAX");
+	struct { const char *text; size_t len; } literal = { S_LITERAL("literal") };
+	TEST_CHECK_STR(literal.text, "literal", "S_LITERAL text");
+	TEST_CHECK_EQ(literal.len, 7, "S_LITERAL length");
+	TEST_CHECK_EQ(U_KIB, 1024ULL, "U_KIB value");
+	TEST_CHECK(likely(1) && !likely(0), "likely preserves truth");
+	TEST_CHECK(unlikely(1) && !unlikely(0), "unlikely preserves truth");
+	TEST_CHECK_EQ(io_fileno(stdin), fileno(stdin), "io_fileno forwards fileno");
 }
 
 int

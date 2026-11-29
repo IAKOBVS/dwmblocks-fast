@@ -4,6 +4,12 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-temp-cat-shell-bin tests/test-blocks-temp-cat-shell.c
  */
 
+/* Spec contracts exercised here:
+ * spec_B_TEMP_PLACEHOLDER spec_b_temp_format spec_b_write_temp_placeholder
+ * spec_b_write_temp_internal spec_b_write_tempfd spec_b_write_tempfd_internal
+ * spec_io_fileno
+ */
+
 #define NDEBUG 1
 #define _GNU_SOURCE 1
 #include "test-support.h"

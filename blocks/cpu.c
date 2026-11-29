@@ -56,10 +56,10 @@
  * @post N/A.
  *
  * @par Side Effects:
- *   Opened by A17; never closed explicitly.
+ *   Opened by b_read_cpu_usage; never closed explicitly.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note Persists across SIGHUP restarts because F03 does not reset it.
+ * @note Persists across SIGHUP restarts because b_init does not reset it.
  */
 
 static int fd_cpu_usage = -1;
@@ -73,7 +73,7 @@ static int fd_cpu_usage = -1;
  * @post N/A.
  *
  * @par Side Effects:
- *   Set by A19.
+ *   Set by b_read_cpu_usage_power.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note -2 prevents repeated failed open attempts for missing RAPL files.
@@ -90,7 +90,7 @@ static int fd_cpu_usage_power = -1;
  * @post N/A.
  *
  * @par Side Effects:
- *   Opened by A22; read via A68.
+ *   Opened by b_write_cpu_temp; read via b_write_tempfd.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note A failed open leaves -1 so the next tick retries with `"?"`.
@@ -114,7 +114,7 @@ static int fd_cpu_temp = -1;
  *   Opens a file descriptor; no diagnostics here.
  * @par Threading and Reentrancy:
  *   Main-loop only; fds stored in globals by callers.
- * @note Missing sensors degrade to placeholders in A19/A22 rather than aborting.
+ * @note Missing sensors degrade to placeholders in b_read_cpu_usage_power/b_write_cpu_temp rather than aborting.
  */
 
 static int
@@ -135,7 +135,7 @@ b_cpu_init(const char *filename)
  * @par Side Effects:
  *   None.
  * @par Threading and Reentrancy:
- *   Plain data type; AG06 is main-loop state.
+ *   Plain data type; last is main-loop state.
  * @note `time` includes all seven counters; `cpu_time` excludes idle/iowait.
  */
 
@@ -146,7 +146,7 @@ typedef struct {
 } time_ty;
 /**
  * @anchor spec_last_cpu
- * @brief Previous `/proc/stat` sample used by A17 for delta computation.
+ * @brief Previous `/proc/stat` sample used by b_read_cpu_usage for delta computation.
  *
  * @pre N/A.
  * @param N/A Not a function.
@@ -154,7 +154,7 @@ typedef struct {
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A17.
+ *   Written by b_read_cpu_usage.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Zero-initialized, so the first reading is a lifetime average.
@@ -166,12 +166,12 @@ static time_ty last;
  * @anchor spec_b_read_cpu_usage
  * @brief Compute CPU usage percent from `/proc/stat` jiffy counters.
  *
- * @pre `/proc/stat` readable; AG06 initially zeroed.
+ * @pre `/proc/stat` readable; last initially zeroed.
  * @return Usage percent, 0 on degenerate cases, -1 on read/open failure.
- * @post AG03 fd open; AG06 holds the latest sample.
+ * @post fd_cpu_usage fd open; last holds the latest sample.
  *
  * @par Side Effects:
- *   Reads procfs; mutates AG03/AG06; may print/assert via DIE.
+ *   Reads procfs; mutates fd_cpu_usage/last; may print/assert via DIE.
  * @par Threading and Reentrancy:
  *   Main-loop only; shared sample state.
  * @note The first call compares against zero, producing a lifetime average;
@@ -228,10 +228,10 @@ b_read_cpu_usage(void)
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A19.
+ *   Written by b_read_cpu_usage_power.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note Paired with AG09 for power computation.
+ * @note Paired with last_clock for power computation.
  */
 
 static unsigned long long last_energy;
@@ -245,7 +245,7 @@ static unsigned long long last_energy;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A19; read by A18.
+ *   Written by b_read_cpu_usage_power; read by b_cpu_energy_diff.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Zero would make wrap correction ineffective.
@@ -262,7 +262,7 @@ static unsigned long long energy_max_range;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by A19.
+ *   Written by b_read_cpu_usage_power.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Nonpositive clock deltas produce 0 watts.
@@ -305,8 +305,8 @@ b_cpu_energy_diff(unsigned long long curr, unsigned long long prev, unsigned lon
  * @pre `HAVE_POWERCAP` and capability for RAPL files.
  * @return Whole watts, 0 when unavailable or on same-tick calls, -1 only on fatal
  *         clock/read errors.
- * @post AG04 encodes fd state (-1 untried, -2 unavailable, >= 0 open); AG07/AG08/
- *       AG09 updated.
+ * @post fd_cpu_usage_power encodes fd state (-1 untried, -2 unavailable, >= 0 open); last_energy/energy_max_range/
+ *       last_clock updated.
  *
  * @par Side Effects:
  *   Opens/reads up to two RAPL files; mutates globals.
@@ -379,10 +379,10 @@ b_read_cpu_usage_power(void)
  * @post Decimal percent written.
  *
  * @par Side Effects:
- *   Those of A17.
+ *   Those of b_read_cpu_usage.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note A -1 result from A17 is fatal; values above 999 would assert in U04.
+ * @note A -1 result from b_read_cpu_usage is fatal; values above 999 would assert in u_utoa_le3_p.
  */
 
 char *
@@ -414,10 +414,10 @@ b_write_cpu_usage(char *dst, unsigned int dst_size, const char *unused, unsigned
  * @post Decimal watts written.
  *
  * @par Side Effects:
- *   Those of A19.
+ *   Those of b_read_cpu_usage_power.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note Uses U04 below 1000 W and U01 otherwise; A19's -1 converts to a large
+ * @note Uses u_utoa_le3_p below 1000 W and u_ulltoa_p otherwise; b_read_cpu_usage_power's -1 converts to a large
  *       unsigned value because no error check is performed.
  */
 
@@ -444,18 +444,18 @@ b_write_cpu_usage_power(char *dst, unsigned int dst_size, const char *unused, un
  *
  * @pre `temp_file` NUL-terminated; `HAVE_SYSFS` in the default config.
  * @param dst Output buffer.
- * @param dst_size Capacity forwarded to A68.
+ * @param dst_size Capacity forwarded to b_write_tempfd.
  * @param temp_file Sysfs sensor path.
- * @param interval Countdown forwarded to A68.
- * @return End pointer from A68 or the placeholder path.
- * @post Temperature digits or `?` in `dst`; AG05 may be set.
+ * @param interval Countdown forwarded to b_write_tempfd.
+ * @return End pointer from b_write_tempfd or the placeholder path.
+ * @post Temperature digits or `?` in `dst`; fd_cpu_temp may be set.
  *
  * @par Side Effects:
  *   Opens a sensor fd; reads sysfs; no fatal exit on a missing sensor.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note `temp_file` is ignored after the first successful open because AG05 is
- *       cached; failures leave AG05 at -1 so the next tick retries.
+ * @note `temp_file` is ignored after the first successful open because fd_cpu_temp is
+ *       cached; failures leave fd_cpu_temp at -1 so the next tick retries.
  */
 
 char *

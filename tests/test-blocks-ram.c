@@ -4,6 +4,12 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-ram-bin tests/test-blocks-ram.c
  */
 
+/* Spec contracts exercised here:
+ * spec_B_PAGE_SIZE spec_b_meminfo spec_b_meminfo_sz spec_b_meminfo_time
+ * spec_b_write_ram_usage_available spec_b_write_ram_usage_percent
+ * spec_fd_ram
+ */
+
 #define NDEBUG 1
 #include "test-support.h"
 #include "test-fs-mocks.h"

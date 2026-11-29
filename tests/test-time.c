@@ -16,6 +16,8 @@
  *   cc -o tests/test-time-bin tests/test-time.c $(OBJS) $(REQ) $(LDFLAGS)
  */
 
+/* spec_utc_off: each forked case initializes the cached UTC offset. */
+
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,7 +131,7 @@ case_date_content(void)
 		snprintf(msg, sizeof(msg), "\"%s\" != expected \"%s\"", buf, exp);
 		CHECK(strcmp(buf, exp) == 0, msg);
 		CHECK(interval > 0, "date interval must be positive");
-		/* PT9 regression: pre-fix the value wrapped below an hour. */
+		/* b_write_date regression: pre-fix the value wrapped below an hour. */
 		CHECK(interval >= 3600 || interval <= 90,
 		      "date interval wrapped unexpectedly");
 		return;

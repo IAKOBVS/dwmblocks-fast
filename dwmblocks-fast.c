@@ -42,7 +42,7 @@
  * @post N/A.
  *
  * @par Side Effects:
- *   None; selects F25 installation and M02/M03 definitions.
+ *   None; selects g_handler_sig_dummy installation and G_SIGNAL_MAX/SIGMINUS definitions.
  * @par Threading and Reentrancy:
  *   Immutable compile-time configuration.
  * @note Defined only when `_POSIX_REALTIME_SIGNALS > 0`.
@@ -57,7 +57,7 @@
 #ifdef HAVE_RT_SIGNALS
 /**
  * @anchor spec_G_SIGNAL_MAX
- * @brief Maximum user signal index accepted by F03/F10/F24/F26.
+ * @brief Maximum user signal index accepted by b_init/g_init_signals/g_status_mainloop/g_handler_sig.
  *
  * @pre N/A.
  * @param N/A Not a function.
@@ -68,7 +68,7 @@
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
- * @note `SIGRTMAX - SIGRTMIN` with M01, otherwise 31; config `SIG_*` must fit.
+ * @note `SIGRTMAX - SIGRTMIN` with HAVE_RT_SIGNALS, otherwise 31; config `SIG_*` must fit.
  */
 
 #	define G_SIGNAL_MAX ((int)SIGRTMAX - (int)SIGRTMIN)
@@ -91,14 +91,14 @@
  * @anchor spec_g_time
  * @brief Coarse seconds counter used as a cache generation by disk and RAM blocks.
  *
- * @details Advanced only by F13; read by A25 and A57.
+ * @details Advanced only by g_ticks_advance; read by b_read_statvfs and b_meminfo_read.
  * @pre N/A (global object).
  * @param N/A Not a function.
  * @return N/A Not a function.
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F13; read by disk/RAM cache helpers.
+ *   Written by g_ticks_advance; read by disk/RAM cache helpers.
  * @par Threading and Reentrancy:
  *   Main-loop state; no synchronization; handlers do not touch it.
  * @note Zero-initialized; `unsigned int` wraps after roughly 136 years. The
@@ -122,7 +122,7 @@ unsigned int g_time;
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
- * @note `SIGRTMIN` with M01, else `SIGUSR1 - 1`; index 0 is reserved and ignored.
+ * @note `SIGRTMIN` with HAVE_RT_SIGNALS, else `SIGUSR1 - 1`; index 0 is reserved and ignored.
  */
 
 #	define SIGMINUS (SIGRTMIN)
@@ -143,7 +143,7 @@ unsigned int g_time;
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
- * @note Value 32; passed as `dst_len` by F01 and used by F03 for pad validation.
+ * @note Value 32; passed as `dst_len` by g_getcmd and used by b_init for pad validation.
  */
 
 #define G_STATUSBLOCKLEN 32
@@ -162,7 +162,7 @@ unsigned int g_time;
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
  * @note Uses `sizeof(g_statusblocks)` twice to over-provision; the final +1
- *       covers F19's newline.
+ *       covers g_status_write_stdout's newline.
  */
 
 #define G_STATUSLEN (S_LEN(G_STATUS_PAD_LEFT) + (sizeof(g_statusblocks)) + sizeof(g_statusblocks) + S_LEN(G_STATUS_PAD_RIGHT) + 1)
@@ -171,7 +171,7 @@ unsigned int g_time;
  * @anchor spec_g_write_ty
  * @brief Destination selector enum for published status text.
  *
- * @details `G_WRITE_STATUSBAR = 0` selects F18; `G_WRITE_STDOUT` selects F19.
+ * @details `G_WRITE_STATUSBAR = 0` selects g_status_write_x11; `G_WRITE_STDOUT` selects g_status_write_stdout.
  * @pre N/A (type definition).
  * @param N/A Not a function.
  * @return N/A Not a function.
@@ -181,7 +181,7 @@ unsigned int g_time;
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable type; no runtime state or synchronization.
- * @note Defined in the .c file, not the public header; G16 is its only instance.
+ * @note Defined in the .c file, not the public header; g_write_dst is its only instance.
  */
 
 typedef enum {
@@ -193,15 +193,15 @@ typedef enum {
  * @anchor spec_b_sleeps
  * @brief Per-block countdown in seconds, indexed by sorted scheduler index.
  *
- * @details Decremented by F13, reloaded by F05, and rewritten directly by
- *          render callbacks through F01's interval pointer.
+ * @details Decremented by g_ticks_advance, reloaded by g_internal_getcmds, and rewritten directly by
+ *          render callbacks through g_getcmd's interval pointer.
  * @pre N/A (global array).
  * @param N/A Not a function.
  * @return N/A Not a function.
  * @post N/A.
  *
  * @par Side Effects:
- *   Mutated by F03/F05/F13 and by block writers.
+ *   Mutated by b_init/g_internal_getcmds/g_ticks_advance and by block writers.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
  * @note Unsigned short; clamped to zero on large elapsed times; interval 65535
@@ -214,7 +214,7 @@ static unsigned short b_sleeps[LEN(g_blocks)];
  * the mainloop never rescans b_sleeps[] to schedule its sleep. */
 /**
  * @anchor spec_g_wake_min
- * @brief Minimum countdown across all blocks, used to schedule F15's sleep.
+ * @brief Minimum countdown across all blocks, used to schedule g_sleep_till's sleep.
  *
  * @pre N/A.
  * @param N/A Not a function.
@@ -222,10 +222,10 @@ static unsigned short b_sleeps[LEN(g_blocks)];
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F03/F05; read by F14.
+ *   Written by b_init/g_internal_getcmds; read by g_next_deadline.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Recomputed on signal passes too; initialized to 0 by F03 so the first
+ * @note Recomputed on signal passes too; initialized to 0 by b_init so the first
  *       deadline is immediate.
  */
 
@@ -240,11 +240,11 @@ static unsigned int g_wake_min;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F03; read via M06/M07 in F05.
+ *   Written by b_init; read via B_FUNC/B_ARG in g_internal_getcmds.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note `arg` may be NULL or a heap pointer installed by F21; NULL `func` is
- *       rejected by F03.
+ * @note `arg` may be NULL or a heap pointer installed by g_paths_sysfs_resolve; NULL `func` is
+ *       rejected by b_init.
  */
 
 static struct {
@@ -261,10 +261,10 @@ static struct {
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F03; read by F05.
+ *   Written by b_init; read by g_internal_getcmds.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Signal-only blocks hold 65535 after F04; callback-rewritten intervals
+ * @note Signal-only blocks hold 65535 after g_getcmds_init; callback-rewritten intervals
  *       update only `b_sleeps`, not this array.
  */
 
@@ -280,10 +280,10 @@ static unsigned short b_intervals[LEN(g_blocks)];
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F03; read via M12.
+ *   Written by b_init; read via B_TOSTATUS.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Must fit in unsigned char; G28 must stay within 32 entries.
+ * @note Must fit in unsigned char; g_blocks must stay within 32 entries.
  */
 
 static unsigned char b_tostatus_idxs[LEN(g_blocks)];
@@ -298,10 +298,10 @@ static unsigned char b_tostatus_idxs[LEN(g_blocks)];
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F05; read by F05 and F11 via M13.
+ *   Written by g_internal_getcmds; read by g_internal_getcmds and g_status_get via B_STATUSBLOCKS_LEN.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Drives per-block change detection and F11's layout; values above 32
+ * @note Drives per-block change detection and g_status_get's layout; values above 32
  *       indicate a misbehaving block writer.
  */
 
@@ -316,7 +316,7 @@ static unsigned char b_statusblocks_len[LEN(g_blocks)];
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F03; read by F11 via M08/M09.
+ *   Written by b_init; read by g_status_get via B_PAD_LEFT/B_PAD_RIGHT.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
  * @note Indexed by `B_TOSTATUS(i)`, not by scheduler index; pad pointers are
@@ -337,10 +337,10 @@ static struct {
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F03; read by F05 and F10 via M14.
+ *   Written by b_init; read by g_internal_getcmds and g_init_signals via B_SIGNAL.
  * @par Threading and Reentrancy:
  *   Main-loop/startup state; no locking.
- * @note 0 denotes timer-only; values above M02 are rejected by F03.
+ * @note 0 denotes timer-only; values above G_SIGNAL_MAX are rejected by b_init.
  */
 
 static unsigned char b_signals[LEN(g_blocks)];
@@ -349,17 +349,17 @@ static unsigned char b_signals[LEN(g_blocks)];
  * @anchor spec_g_statusblocks
  * @brief Matrix of last rendered text for each print index.
  *
- * @details 32 bytes per row (M04); written with U10 and compared with memcmp.
+ * @details 32 bytes per row (G_STATUSBLOCKLEN); written with u_stpcpy_len and compared with memcmp.
  * @pre N/A.
  * @param N/A Not a function.
  * @return N/A Not a function.
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F05; read by F05/F11.
+ *   Written by g_internal_getcmds; read by g_internal_getcmds/g_status_get.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Rows are NUL-terminated by U10; bytes past the terminator are stale and
+ * @note Rows are NUL-terminated by u_stpcpy_len; bytes past the terminator are stale and
  *       never compared.
  */
 
@@ -374,10 +374,10 @@ static char g_statusblocks[LEN(g_blocks)][G_STATUSBLOCKLEN];
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F04, F11 and F19 (newline).
+ *   Written by g_getcmds_init, g_status_get and g_status_write_stdout (newline).
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Sized by M05; statically zero-initialized so F04's memcpy leaves a NUL.
+ * @note Sized by G_STATUSLEN; statically zero-initialized so g_getcmds_init's memcpy leaves a NUL.
  */
 
 static char g_status_str[G_STATUSLEN];
@@ -391,10 +391,10 @@ static char g_status_str[G_STATUSLEN];
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F20; read by F11's fast path.
+ *   Written by g_status_write; read by g_status_get's fast path.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Valid only when F11's single-change fast path is taken.
+ * @note Valid only when g_status_get's single-change fast path is taken.
  */
 
 static unsigned int g_status_str_len;
@@ -412,7 +412,7 @@ static unsigned int g_status_str_len;
  *   Expands to `b_blocks[idx].func`; assignment through it writes the array.
  * @par Threading and Reentrancy:
  *   No synchronization; main-loop context only.
- * @note Written by F03, read by F05.
+ * @note Written by b_init, read by g_internal_getcmds.
  */
 
 #define B_FUNC(idx) (b_blocks[(idx)].func)
@@ -426,7 +426,7 @@ static unsigned int g_status_str_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Expands to `b_blocks[idx].arg`; may be assigned by F03.
+ *   Expands to `b_blocks[idx].arg`; may be assigned by b_init.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
  * @note The pointer may be NULL, a string literal, or a malloc'd sysfs path.
@@ -447,7 +447,7 @@ static unsigned int g_status_str_len;
  *   Expands to `b_statuses[idx].pad_left`; assignment writes the array.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
- * @note Unlike most B_* macros this uses the print index from M12; read by F11.
+ * @note Unlike most B_* macros this uses the print index from B_TOSTATUS; read by g_status_get.
  */
 
 #define B_PAD_LEFT(idx)  (b_statuses[(idx)].pad_left)
@@ -464,7 +464,7 @@ static unsigned int g_status_str_len;
  *   Expands to `b_statuses[idx].pad_right`; assignment writes the array.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
- * @note Pads are validated for total length by F03; read by F11.
+ * @note Pads are validated for total length by b_init; read by g_status_get.
  */
 
 #define B_PAD_RIGHT(idx) (b_statuses[(idx)].pad_right)
@@ -479,10 +479,10 @@ static unsigned int g_status_str_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Expands to `b_sleeps[idx]`; frequently assigned by F03/F05/F13 and blocks.
+ *   Expands to `b_sleeps[idx]`; frequently assigned by b_init/g_internal_getcmds/g_ticks_advance and blocks.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
- * @note The folded `left` value in F05 is read through this macro.
+ * @note The folded `left` value in g_internal_getcmds is read through this macro.
  */
 
 #define B_SLEEP(idx)            (b_sleeps[(idx)])
@@ -496,10 +496,10 @@ static unsigned int g_status_str_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Expands to `b_intervals[idx]`; written by F03, read by F05.
+ *   Expands to `b_intervals[idx]`; written by b_init, read by g_internal_getcmds.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
- * @note Callback rewrites go to M10, not here.
+ * @note Callback rewrites go to B_SLEEP, not here.
  */
 
 #define B_INTERVAL(idx)         (b_intervals[(idx)])
@@ -513,10 +513,10 @@ static unsigned int g_status_str_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Expands to `b_tostatus_idxs[idx]`; written by F03, read by F03/F05.
+ *   Expands to `b_tostatus_idxs[idx]`; written by b_init, read by b_init/g_internal_getcmds.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
- * @note Preserves G28's original layout after F04's qsort.
+ * @note Preserves g_blocks's original layout after g_getcmds_init's qsort.
  */
 
 #define B_TOSTATUS(idx)         (b_tostatus_idxs[(idx)])
@@ -530,10 +530,10 @@ static unsigned int g_status_str_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Expands to `b_statusblocks_len[idx]`; written by F05, read by F05/F11.
+ *   Expands to `b_statusblocks_len[idx]`; written by g_internal_getcmds, read by g_internal_getcmds/g_status_get.
  * @par Threading and Reentrancy:
  *   Main-loop context only; no synchronization.
- * @note Must remain <= M04.
+ * @note Must remain <= G_STATUSBLOCKLEN.
  */
 
 #define B_STATUSBLOCKS_LEN(idx) (b_statusblocks_len[(idx)])
@@ -547,10 +547,10 @@ static unsigned int g_status_str_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Expands to `b_signals[idx]`; written by F03, read by F05/F10.
+ *   Expands to `b_signals[idx]`; written by b_init, read by g_internal_getcmds/g_init_signals.
  * @par Threading and Reentrancy:
  *   Main-loop/startup context only; no synchronization.
- * @note 0 means timer-only; upper bound is M02.
+ * @note 0 means timer-only; upper bound is G_SIGNAL_MAX.
  */
 
 #define B_SIGNAL(idx)           (b_signals[(idx)])
@@ -591,10 +591,10 @@ g_init_x11(void);
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F17; read by F18/F23.
+ *   Written by g_init_x11; read by g_status_write_x11/g_status_cleanup.
  * @par Threading and Reentrancy:
  *   Main-loop only; Xlib connection is not protected for concurrent use.
- * @note NULL before F17; absent in non-X11 builds.
+ * @note NULL before g_init_x11; absent in non-X11 builds.
  */
 
 static Display *g_dpy;
@@ -608,10 +608,10 @@ static Display *g_dpy;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written and read by F17.
+ *   Written and read by g_init_x11.
  * @par Threading and Reentrancy:
  *   Main-loop/startup only.
- * @note Used only to obtain G15.
+ * @note Used only to obtain g_win_root.
  */
 
 static int g_screen;
@@ -625,7 +625,7 @@ static int g_screen;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F17; read by F18.
+ *   Written by g_init_x11; read by g_status_write_x11.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Absent in non-X11 builds.
@@ -642,11 +642,11 @@ static Window g_win_root;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F29 in X11 builds; read by F20.
+ *   Written by main in X11 builds; read by g_status_write.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
  * @note Mutable G_WRITE_STATUSBAR under USE_X11, const G_WRITE_STDOUT otherwise;
- *       F29's assignment conflicts with the const variant (observed issue).
+ *       main's assignment conflicts with the const variant (observed issue).
  */
 
 static g_write_ty g_write_dst = G_WRITE_STATUSBAR;
@@ -663,7 +663,7 @@ static const g_write_ty g_write_dst = G_WRITE_STDOUT;
  * @post N/A.
  *
  * @par Side Effects:
- *   ORed by F26, saturated by F28, read-and-cleared by F24.
+ *   ORed by g_handler_sig, saturated by g_handler_restart, read-and-cleared by g_status_mainloop.
  * @par Threading and Reentrancy:
  *   Explicit handler/main-loop handoff using `__sync_fetch_and_and` on a
  *   `volatile sig_atomic_t`.
@@ -682,7 +682,7 @@ static volatile sig_atomic_t g_signal_mask;
  * @post N/A.
  *
  * @par Side Effects:
- *   Set by F28; cleared by F24 before calling F03.
+ *   Set by g_handler_restart; cleared by g_status_mainloop before calling b_init.
  * @par Threading and Reentrancy:
  *   Signal-handler/main-loop handoff via `volatile sig_atomic_t`.
  * @note Multiple SIGHUPs coalesce into one reinit; restart wins over pending bits.
@@ -699,10 +699,10 @@ static volatile sig_atomic_t g_restart;
  * @post N/A.
  *
  * @par Side Effects:
- *   Incremented by F05; read by F11/F24; cleared by F20.
+ *   Incremented by g_internal_getcmds; read by g_status_get/g_status_mainloop; cleared by g_status_write.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note 0 suppresses publishing; values other than 1 force F11's slow path.
+ * @note 0 suppresses publishing; values other than 1 force g_status_get's slow path.
  */
 
 static int g_status_changed;
@@ -716,7 +716,7 @@ static int g_status_changed;
  * @post N/A.
  *
  * @par Side Effects:
- *   Incremented by F05; read by F11; cleared by F20.
+ *   Incremented by g_internal_getcmds; read by g_status_get; cleared by g_status_write.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
  * @note Per-block suppression uses a local flag, so unchanged blocks are not
@@ -734,10 +734,10 @@ static int g_status_changed_len;
  * @post N/A.
  *
  * @par Side Effects:
- *   Lowered by F05; read and reset to `UINT_MAX` by F11.
+ *   Lowered by g_internal_getcmds; read and reset to `UINT_MAX` by g_status_get.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note F11 is called only when G19 is nonzero, so a valid index is available.
+ * @note g_status_get is called only when g_status_changed is nonzero, so a valid index is available.
  */
 
 static unsigned int g_status_start_idx;
@@ -751,7 +751,7 @@ static unsigned int g_status_start_idx;
  * @post N/A.
  *
  * @par Side Effects:
- *   Rebuilt by F11's slow path; reused by its fast path.
+ *   Rebuilt by g_status_get's slow path; reused by its fast path.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
  * @note Offsets are relative to the position after the left pad; a length
@@ -770,16 +770,16 @@ static unsigned char g_status_idx[LEN(g_blocks)];
  * @post N/A.
  *
  * @par Side Effects:
- *   Initialized by F10; read by F09.
+ *   Initialized by g_init_signals; read by g_sig_block.
  * @par Threading and Reentrancy:
  *   Static process-wide set, read-only after initialization.
- * @note Contains all RT signals when M01 is enabled plus configured block signals.
+ * @note Contains all RT signals when HAVE_RT_SIGNALS is enabled plus configured block signals.
  */
 
 static sigset_t sigset_rt;
 /**
  * @anchor spec_sigset_empty
- * @brief Empty signal mask passed to `pselect` in F15.
+ * @brief Empty signal mask passed to `pselect` in g_sleep_till.
  *
  * @pre N/A.
  * @param N/A Not a function.
@@ -787,7 +787,7 @@ static sigset_t sigset_rt;
  * @post N/A.
  *
  * @par Side Effects:
- *   Initialized by F10; read by F15.
+ *   Initialized by g_init_signals; read by g_sleep_till.
  * @par Threading and Reentrancy:
  *   Static, read-only after initialization.
  * @note Empty means all signals are unblocked only while the wait is in progress.
@@ -813,7 +813,7 @@ static sigset_t sigset_empty;
  * @par Threading and Reentrancy:
  *   Pure adapter; use from the single main loop; no locking or handler use.
  * @note The size passed to `func` is always `sizeof(g_statusblocks[0])`; callers
- *       must validate `func` and buffer capacity (M04, F03).
+ *       must validate `func` and buffer capacity (G_STATUSBLOCKLEN, b_init).
  */
 
 static ATTR_INLINE char *
@@ -836,7 +836,7 @@ g_getcmd(char *dst, char *(*func)(char *dst, unsigned int dst_len, const char *a
  *   None.
  * @par Threading and Reentrancy:
  *   Pure and reentrant; safe from any thread with valid inputs.
- * @note Used by F04; equal keys return 0, so original print order is preserved by
+ * @note Used by g_getcmds_init; equal keys return 0, so original print order is preserved by
  *       `internal_tostatus_idx` rather than by sort stability.
  */
 
@@ -860,7 +860,7 @@ compare_interval_and_signal(const void *a, const void *b)
  * @anchor spec_b_init
  * @brief Validate `g_blocks[]` and populate the scheduler's parallel arrays.
  *
- * @pre F04 has assigned `internal_tostatus_idx` and remapped zero intervals.
+ * @pre g_getcmds_init has assigned `internal_tostatus_idx` and remapped zero intervals.
  * @post On 0, all `b_*` arrays mirror `g_blocks[]`, every countdown is 0 and
  *       `g_wake_min == 0`; on -1, DIE has printed/asserted.
  *
@@ -868,8 +868,8 @@ compare_interval_and_signal(const void *a, const void *b)
  *   Writes all parallel arrays and `g_wake_min`; may print to stderr and assert.
  * @par Threading and Reentrancy:
  *   Main-loop init and SIGHUP-restart context only; no locking.
- * @note Rejects pad sums above M04, NULL callbacks, and signals above M02;
- *       re-running after restart does not re-sort or re-run F04.
+ * @note Rejects pad sums above G_STATUSBLOCKLEN, NULL callbacks, and signals above G_SIGNAL_MAX;
+ *       re-running after restart does not re-sort or re-run g_getcmds_init.
  * @return 0 on success; -1 after DIE on a validation failure.
  * @param void No parameters.
  */
@@ -906,14 +906,14 @@ b_init(void)
 /* Run commands or functions according to their interval. */
 /**
  * @anchor spec_g_getcmds_init
- * @brief Seed the status buffer, sort blocks by interval/signal, then call F03.
+ * @brief Seed the status buffer, sort blocks by interval/signal, then call b_init.
  *
  * @pre `g_blocks[]` is fully initialized; `g_status_str` is writable.
  * @post `g_blocks[]` sorted by (interval, signal); signal-only blocks carry
  *       interval `(unsigned short)-1`; print indices and `b_*` arrays initialized.
  *
  * @par Side Effects:
- *   Mutates `g_blocks[]`, `g_status_str`, and all arrays written by F03.
+ *   Mutates `g_blocks[]`, `g_status_str`, and all arrays written by b_init.
  * @par Threading and Reentrancy:
  *   Startup only; single-threaded, no locking.
  * @note The left pad is copied with `memcpy` and relies on static zero-init for
@@ -949,7 +949,7 @@ g_getcmds_init(void)
  * @anchor spec_g_internal_getcmds
  * @brief Run due or signal-matched blocks and refresh scheduler/change state.
  *
- * @pre F03 initialized the parallel arrays; `B_SLEEP` values are consistent.
+ * @pre b_init initialized the parallel arrays; `B_SLEEP` values are consistent.
  * @param use_signal 0 selects the tick pass; nonzero selects the signal pass.
  * @param signal User signal index matched against `B_SIGNAL(i)` in signal mode.
  * @return 0 after a complete pass; -1 after DIE if a renderer returns NULL.
@@ -1016,17 +1016,17 @@ g_internal_getcmds(int use_signal, unsigned int signal)
 
 /**
  * @anchor spec_g_getcmds
- * @brief Perform one tick pass by calling F05 with signal mode disabled.
+ * @brief Perform one tick pass by calling g_internal_getcmds with signal mode disabled.
  *
- * @pre F03 initialized the scheduler arrays.
- * @return F05's result: 0 on success, -1 after DIE.
+ * @pre b_init initialized the scheduler arrays.
+ * @return g_internal_getcmds's result: 0 on success, -1 after DIE.
  * @post Due blocks have been rendered and scheduler state refreshed.
  *
  * @par Side Effects:
- *   Those of F05.
+ *   Those of g_internal_getcmds.
  * @par Threading and Reentrancy:
  *   Main-loop tick pass only; no locking.
- * @note The `signal` argument of F05 is passed as 0 and ignored in this mode.
+ * @note The `signal` argument of g_internal_getcmds is passed as 0 and ignored in this mode.
  * @param void No parameters.
  */
 
@@ -1044,17 +1044,17 @@ g_getcmds(void)
  * @anchor spec_g_getcmds_sig
  * @brief Perform one signal pass, rendering only blocks bound to `signal`.
  *
- * @pre F03 initialized the scheduler arrays; `signal` is a configured user index.
- * @param signal User signal index offset from M03.
- * @return F05's result: 0 on success, -1 after DIE.
+ * @pre b_init initialized the scheduler arrays; `signal` is a configured user index.
+ * @param signal User signal index offset from SIGMINUS.
+ * @return g_internal_getcmds's result: 0 on success, -1 after DIE.
  * @post Matching blocks rendered; `g_wake_min` still covers all blocks.
  *
  * @par Side Effects:
- *   Those of F05 for signal-matched blocks.
+ *   Those of g_internal_getcmds for signal-matched blocks.
  * @par Threading and Reentrancy:
- *   Main-loop signal pass only; handlers only set G17, never call this directly.
+ *   Main-loop signal pass only; handlers only set g_signal_mask, never call this directly.
  * @note Signal passes do not decrement countdowns and do not change the absolute
- *       deadline computed by F14.
+ *       deadline computed by g_next_deadline.
  */
 
 static int
@@ -1100,15 +1100,15 @@ g_sigaction(int signum, void(handler)(int))
  * @anchor spec_g_sig_block
  * @brief Add the configured signal set to the calling thread's mask.
  *
- * @pre G23 (`sigset_rt`) initialized by F10.
+ * @pre sigset_rt initialized by g_init_signals.
  * @return void; no value.
- * @post All signals in G23 are blocked in the calling thread.
+ * @post All signals in sigset_rt are blocked in the calling thread.
  *
  * @par Side Effects:
  *   Changes the calling thread's signal mask; failures are ignored.
  * @par Threading and Reentrancy:
- *   Called at the end of F10; meaningful only in this single-threaded process.
- * @note F15 temporarily unblocks signals via an empty `pselect` mask; there is
+ *   Called at the end of g_init_signals; meaningful only in this single-threaded process.
+ * @note g_sleep_till temporarily unblocks signals via an empty `pselect` mask; there is
  *       no permanent unblock path.
  * @param void No parameters.
  */
@@ -1123,17 +1123,17 @@ g_sig_block(void)
  * @anchor spec_g_init_signals
  * @brief Initialize signal sets, install all handlers, then block RT signals.
  *
- * @pre F03 populated `b_signals`; G23/G24 are writable.
+ * @pre b_init populated `b_signals`; sigset_rt/sigset_empty are writable.
  * @return 0 on success; -1 after DIE on any failure or out-of-range signal.
  * @post Handlers installed for RT dummies, block signals, SIGTERM/SIGINT/SIGHUP;
- *       G23 blocked in the calling thread.
+ *       sigset_rt blocked in the calling thread.
  *
  * @par Side Effects:
  *   Changes process signal dispositions and thread mask; may print to stderr.
  * @par Threading and Reentrancy:
  *   Startup only; no locking; process-wide side effects.
- * @note Under M01, every RT signal gets F25 first; user signal `n` maps to
- *       M03 + n and must not exceed M02 or SIGRTMAX. SIGHUP maps to F28.
+ * @note Under HAVE_RT_SIGNALS, every RT signal gets g_handler_sig_dummy first; user signal `n` maps to
+ *       SIGMINUS + n and must not exceed G_SIGNAL_MAX or SIGRTMAX. SIGHUP maps to g_handler_restart.
  * @param void No parameters.
  */
 
@@ -1187,18 +1187,18 @@ g_init_signals(void)
  * @anchor spec_g_status_get
  * @brief Compose the current status string, rebuilding only changed regions.
  *
- * @pre `dst == g_status_str`; the left pad is present; G21 was set by F05.
+ * @pre `dst == g_status_str`; the left pad is present; g_status_start_idx was set by g_internal_getcmds.
  * @param dst Base of the composed status buffer.
  * @return Pointer one past the last status byte, before any newline.
- * @post `g_status_str` reflects current blocks; G22/G12 updated; G21 reset to
+ * @post `g_status_str` reflects current blocks; g_status_idx/g_status_str_len updated; g_status_start_idx reset to
  *       `(unsigned int)-1`.
  *
  * @par Side Effects:
- *   Writes the status buffer and G22; resets G21.
+ *   Writes the status buffer and g_status_idx; resets g_status_start_idx.
  * @par Threading and Reentrancy:
  *   Main-loop only; relies on shared mutable layout state; no locking.
  * @note The fast path applies only to exactly one same-length change and reuses
- *       G12; zero changes or any length change force a full rebuild from G21.
+ *       g_status_str_len; zero changes or any length change force a full rebuild from g_status_start_idx.
  */
 
 static char *
@@ -1270,10 +1270,10 @@ g_mono_ns(void)
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F24; read by F24 when calling F15.
+ *   Written by g_status_mainloop; read by g_status_mainloop when calling g_sleep_till.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Recomputed after every pass from F14.
+ * @note Recomputed after every pass from g_next_deadline.
  */
 
 static unsigned long long g_sched_ns; /* next wake deadline */
@@ -1287,7 +1287,7 @@ static unsigned long long g_sched_ns; /* next wake deadline */
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F13/F24; read by F13/F14.
+ *   Written by g_ticks_advance/g_status_mainloop; read by g_ticks_advance/g_next_deadline.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
  * @note Signal passes do not update it, which keeps deadlines stable.
@@ -1304,10 +1304,10 @@ static unsigned long long g_last_ns;  /* previous pass, for deltas */
  * @post N/A.
  *
  * @par Side Effects:
- *   Written by F13; read by F14.
+ *   Written by g_ticks_advance; read by g_next_deadline.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Left accumulated when no whole second has elapsed; F14 subtracts it to
+ * @note Left accumulated when no whole second has elapsed; g_next_deadline subtracts it to
  *       recover the exact tick boundary.
  */
 
@@ -1323,17 +1323,17 @@ static unsigned long long g_rem_ns;   /* sub-second carry across passes */
  * @anchor spec_g_ticks_advance
  * @brief Advance wall-clock counters by elapsed whole seconds and decrement sleeps.
  *
- * @pre `now >= g_last_ns`; scheduler globals seeded by F24.
- * @param now Current monotonic nanoseconds (normally from F12).
+ * @pre `now >= g_last_ns`; scheduler globals seeded by g_status_mainloop.
+ * @param now Current monotonic nanoseconds (normally from g_mono_ns).
  * @return void; no value.
- * @post G26 == `now`; G27 carries the sub-second remainder; G01 and every
+ * @post g_last_ns == `now`; g_rem_ns carries the sub-second remainder; g_time and every
  *       `B_SLEEP` reduced by elapsed whole seconds.
  *
  * @par Side Effects:
- *   Writes G25/G26/G27 of the scheduler and all countdowns.
+ *   Writes g_sched_ns/g_last_ns/g_rem_ns of the scheduler and all countdowns.
  * @par Threading and Reentrancy:
  *   Main-loop tick path only; no locking.
- * @note Sub-second calls leave G27 accumulated; `now < g_last_ns` would underflow;
+ * @note Sub-second calls leave g_rem_ns accumulated; `now < g_last_ns` would underflow;
  *       long stalls clamp countdowns to zero instead of bursting.
  */
 
@@ -1361,7 +1361,7 @@ g_ticks_advance(unsigned long long now)
  * @anchor spec_g_next_deadline
  * @brief Compute the next absolute monotonic deadline from scheduler state.
  *
- * @pre G26/G27 and G03 reflect the current pass.
+ * @pre g_last_ns/g_rem_ns and g_wake_min reflect the current pass.
  * @return Absolute monotonic nanoseconds for the next tick boundary.
  * @post No state changes.
  *
@@ -1370,7 +1370,7 @@ g_ticks_advance(unsigned long long now)
  * @par Threading and Reentrancy:
  *   Main-loop only; reentrant given stable state.
  * @note Derived from state, so signal passes never shift the deadline; assumes
- *       at least one block keeps G03 below `UINT_MAX`.
+ *       at least one block keeps g_wake_min below `UINT_MAX`.
  * @param void No parameters.
  */
 
@@ -1389,7 +1389,7 @@ g_next_deadline(void)
  * @anchor spec_g_sleep_till
  * @brief Sleep until an absolute deadline, returning early on interruption.
  *
- * @pre Relevant signals are blocked (F09/F10); G24 is initialized empty.
+ * @pre Relevant signals are blocked (g_sig_block/g_init_signals); sigset_empty is initialized empty.
  * @param deadline Absolute monotonic nanoseconds to wait for.
  * @return 0 when the deadline was reached; 1 if `pselect` failed or was interrupted.
  * @post Wall time advanced to the deadline or the call returned early.
@@ -1398,8 +1398,8 @@ g_next_deadline(void)
  *   Sleeps the process; no globals written.
  * @par Threading and Reentrancy:
  *   Main-loop only; `pselect` temporarily unblocks all signals during the wait.
- * @note The loop retries short waits; a handler setting G17 yields return 1 and
- *       F24 services the mask immediately while recomputing the same deadline.
+ * @note The loop retries short waits; a handler setting g_signal_mask yields return 1 and
+ *       g_status_mainloop services the mask immediately while recomputing the same deadline.
  */
 
 static ATTR_INLINE int
@@ -1432,7 +1432,7 @@ g_sleep_till(unsigned long long deadline)
  *   Queues an XChangeProperty request; no state in this process changes.
  * @par Threading and Reentrancy:
  *   Main-loop only; Xlib is not generally thread-safe.
- * @note Avoids a `strlen`; F18 ignores the returned Status.
+ * @note Avoids a `strlen`; g_status_write_x11 ignores the returned Status.
  */
 
 static ATTR_INLINE int
@@ -1448,7 +1448,7 @@ g_XStoreNameLen(Display *dpy, Window w, const char *name, int len)
  *
  * @pre `USE_X11` and a usable DISPLAY.
  * @return 0 on success; -1 after DIE if the display cannot be opened.
- * @post G13/G14/G15 initialized to the display, default screen and root window.
+ * @post g_dpy/g_screen/g_win_root initialized to the display, default screen and root window.
  *
  * @par Side Effects:
  *   Opens an X connection; may print to stderr and assert.
@@ -1477,9 +1477,9 @@ g_init_x11(void)
  * @anchor spec_g_status_write_x11
  * @brief Publish the status string to the X root window and flush X output.
  *
- * @pre `USE_X11`; F17 initialized G13/G15; `status` readable for `status_len` bytes.
+ * @pre `USE_X11`; g_init_x11 initialized g_dpy/g_win_root; `status` readable for `status_len` bytes.
  * @param status Composed status bytes.
- * @param status_len Exact byte count (from F11's end pointer).
+ * @param status_len Exact byte count (from g_status_get's end pointer).
  * @return void; no value.
  * @post WM_NAME updated and the X connection flushed.
  *
@@ -1487,7 +1487,7 @@ g_init_x11(void)
  *   XChangeProperty and XFlush traffic; no program globals written.
  * @par Threading and Reentrancy:
  *   Main-loop only; Xlib is not generally thread-safe.
- * @note F16's Status is ignored here, so X failures do not propagate to F20.
+ * @note g_XStoreNameLen's Status is ignored here, so X failures do not propagate to g_status_write.
  */
 
 static void
@@ -1512,7 +1512,7 @@ g_status_write_x11(const char *status, int status_len)
  *   Writes to stdout; may print to stderr and assert.
  * @par Threading and Reentrancy:
  *   Main-loop only; `write` itself is async-signal-safe but is not used in handlers.
- * @note Partial writes are fatal (no retry); G05 reserves the extra byte.
+ * @note Partial writes are fatal (no retry); b_intervals reserves the extra byte.
  */
 
 static int
@@ -1529,16 +1529,16 @@ g_status_write_stdout(char *status, int status_len)
  * @anchor spec_g_status_write
  * @brief Compose and publish the status string to the configured destination.
  *
- * @pre `g_status_changed != 0`; `status == g_status_str`; G16 initialized.
+ * @pre `g_status_changed != 0`; `status == g_status_str`; g_write_dst initialized.
  * @param status Status buffer to compose and publish.
  * @return 0 on success; -1 after DIE on a stdout failure.
- * @post Status published; G12 set; G19/G20 cleared.
+ * @post Status published; g_status_str_len set; g_status_changed/g_status_changed_len cleared.
  *
  * @par Side Effects:
- *   Writes to stdout or X11 depending on G16; mutates three globals.
+ *   Writes to stdout or X11 depending on g_write_dst; mutates three globals.
  * @par Threading and Reentrancy:
  *   Main-loop only; no locking.
- * @note In non-X11 builds only G_WRITE_STDOUT exists; unknown G16 values publish
+ * @note In non-X11 builds only G_WRITE_STDOUT exists; unknown g_write_dst values publish
  *       nothing but still clear the flags.
  */
 
@@ -1570,16 +1570,16 @@ g_status_write(char *status)
  * @anchor spec_g_paths_sysfs_resolve
  * @brief Rewrite configured sysfs paths whose enumerated component may change.
  *
- * @pre `g_blocks[]` initialized; P01 may return malloc'd strings.
+ * @pre `g_blocks[]` initialized; path_sysfs_resolve may return malloc'd strings.
  * @return 0 on success; -1 after DIE if resolution fails.
  * @post Every `/sys/` arg points to an existing original or resolved path.
  *
  * @par Side Effects:
- *   May allocate via P01, mutates `g_blocks[i].arg`, and prints under -DDEBUG.
+ *   May allocate via path_sysfs_resolve, mutates `g_blocks[i].arg`, and prints under -DDEBUG.
  * @par Threading and Reentrancy:
  *   Startup only; single-threaded.
  * @note Detection uses `strstr`, so any arg containing `/sys/` is rewritten;
- *       replaced literals are intentionally never freed. Must precede F04.
+ *       replaced literals are intentionally never freed. Must precede g_getcmds_init.
  * @param void No parameters.
  */
 
@@ -1613,10 +1613,10 @@ g_paths_sysfs_resolve(void)
  *       signal handlers installed; RT signals blocked.
  *
  * @par Side Effects:
- *   Aggregates F21/F17/F04/F10 side effects.
+ *   Aggregates g_paths_sysfs_resolve/g_init_x11/g_getcmds_init/g_init_signals side effects.
  * @par Threading and Reentrancy:
  *   Startup only; single-threaded; no locking.
- * @note Order matters: paths are resolved before F04 copies `arg`, and signals
+ * @note Order matters: paths are resolved before g_getcmds_init copies `arg`, and signals
  *       are installed after scheduler arrays exist.
  * @param void No parameters.
  */
@@ -1640,14 +1640,14 @@ g_status_init(void)
  * @anchor spec_g_status_cleanup
  * @brief Close the X display during normal shutdown.
  *
- * @pre F17 succeeded in an `USE_X11` build.
+ * @pre g_init_x11 succeeded in an `USE_X11` build.
  * @return void; no value.
  * @post X display closed; no other resources released.
  *
  * @par Side Effects:
- *   XCloseDisplay closes the connection; F27 does not call this path.
+ *   XCloseDisplay closes the connection; g_handler_term does not call this path.
  * @par Threading and Reentrancy:
- *   Called once from F29 after the loop; single-threaded.
+ *   Called once from main after the loop; single-threaded.
  * @note Sysfs paths, ALSA/NVML state and cached fds are not freed here.
  * @param void No parameters.
  */
@@ -1665,12 +1665,12 @@ g_status_cleanup(void)
  * @anchor spec_g_status_mainloop
  * @brief Run the event loop: service signals or ticks, publish changes, sleep.
  *
- * @pre F22 completed and G17/G18 are clear.
+ * @pre g_status_init completed and g_signal_mask/g_restart are clear.
  * @return 0 after one pass under -DTEST; otherwise the loop never returns.
- * @post Each pass leaves scheduler globals, status text, and G17 consistent.
+ * @post Each pass leaves scheduler globals, status text, and g_signal_mask consistent.
  *
  * @par Side Effects:
- *   Reads/clears G17 atomically; invokes F03/F06/F07/F13/F14/F20/F15; sleeps.
+ *   Reads/clears g_signal_mask atomically; invokes b_init/g_getcmds/g_getcmds_sig/g_ticks_advance/g_next_deadline/g_status_write/g_sleep_till; sleeps.
  * @par Threading and Reentrancy:
  *   Main loop only; `__sync_fetch_and_and` avoids losing handler bits; no locking.
  * @note Restart takes precedence over pending signal bits; missed deadlines
@@ -1728,7 +1728,7 @@ g_status_mainloop(void)
  * @anchor spec_g_handler_sig_dummy
  * @brief Report an unexpected realtime signal to stderr from a handler.
  *
- * @pre M01 enabled; installed by F10 as a signal handler.
+ * @pre HAVE_RT_SIGNALS enabled; installed by g_init_signals as a signal handler.
  * @param signum Unexpected signal number.
  * @return void; no value.
  * @post Best-effort diagnostic line written; no program state changed.
@@ -1760,10 +1760,10 @@ g_handler_sig_dummy(int signum)
  * @anchor spec_g_handler_sig
  * @brief Record a user signal in the pending bitmask.
  *
- * @pre Installed by F10; `signum` within the configured RT/fallback range.
+ * @pre Installed by g_init_signals; `signum` within the configured RT/fallback range.
  * @param signum Delivered signal number.
  * @return void; no value.
- * @post The bit for `signum - M03` is set in G17; other bits preserved.
+ * @post The bit for `signum - SIGMINUS` is set in g_signal_mask; other bits preserved.
  *
  * @par Side Effects:
  *   Writes a `volatile sig_atomic_t` global.
@@ -1785,7 +1785,7 @@ g_handler_sig(int signum)
  * @anchor spec_g_handler_term
  * @brief Print an exit message and terminate immediately with success status.
  *
- * @pre Installed on SIGTERM/SIGINT by F10.
+ * @pre Installed on SIGTERM/SIGINT by g_init_signals.
  * @param signum Delivered signal (unused).
  * @return void; no value; never returns.
  * @post Process terminated with EXIT_SUCCESS; no cleanup runs.
@@ -1794,7 +1794,7 @@ g_handler_sig(int signum)
  *   Writes to stderr and calls `_Exit`.
  * @par Threading and Reentrancy:
  *   Async-signal context; `write` and `_Exit` are async-signal-safe.
- * @note F23 is bypassed; the exit code is success even on a termination signal.
+ * @note g_status_cleanup is bypassed; the exit code is success even on a termination signal.
  */
 
 static void
@@ -1809,17 +1809,17 @@ g_handler_term(int signum)
  * @anchor spec_g_handler_restart
  * @brief Mark all signal bits pending and request a scheduler reinit.
  *
- * @pre Installed on SIGHUP by F10.
+ * @pre Installed on SIGHUP by g_init_signals.
  * @param signum Delivered signal (unused).
  * @return void; no value.
- * @post G17 is all bits set and G18 is 1; F24 will consume both next pass.
+ * @post g_signal_mask is all bits set and g_restart is 1; g_status_mainloop will consume both next pass.
  *
  * @par Side Effects:
  *   Writes two `volatile sig_atomic_t` globals.
  * @par Threading and Reentrancy:
  *   Async-signal context; two `sig_atomic_t` stores; no locking.
  * @note Pending signal bits are overwritten deliberately; restart wins and
- *       triggers F03 without re-running F04.
+ *       triggers b_init without re-running g_getcmds_init.
  */
 
 static void
@@ -1841,11 +1841,11 @@ g_handler_restart(int signum)
  * @post Process exits with status 0; all init/loop work has completed.
  *
  * @par Side Effects:
- *   May set G16; runs F22, F24 and F23 and all their side effects.
+ *   May set g_write_dst; runs g_status_init, g_status_mainloop and g_status_cleanup and all their side effects.
  * @par Threading and Reentrancy:
  *   Single-threaded entry point; no locking.
  * @note argv[0] is inspected too; unknown arguments are ignored. In non-X11
- *       builds G16 is declared const while this function still assigns it,
+ *       builds g_write_dst is declared const while this function still assigns it,
  *       an observed source inconsistency flagged for follow-up.
  */
 

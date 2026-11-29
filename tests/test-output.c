@@ -4,6 +4,14 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-output-bin tests/test-output.c -lX11
  */
 
+/* Spec contracts exercised here:
+ * spec_B_PAD_LEFT spec_B_PAD_RIGHT spec_B_STATUSBLOCKS_LEN
+ * spec_G_STATUSLEN spec_g_dpy spec_g_screen spec_g_status_changed
+ * spec_g_status_changed_len spec_g_status_idx spec_g_status_start_idx
+ * spec_g_status_str spec_g_status_str_len spec_g_statusblocks
+ * spec_g_win_root spec_g_write_dst spec_g_write_ty
+ */
+
 #define NDEBUG 1
 #define _GNU_SOURCE 1
 #include "test-support.h"

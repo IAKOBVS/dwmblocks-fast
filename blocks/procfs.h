@@ -92,7 +92,7 @@ struct b_proc_iter {
  *   Writes the two iterator fields.
  * @par Threading and Reentrancy:
  *   Pure and reentrant per iterator instance.
- * @note `len == 0` creates an empty range; A53 then returns 0 immediately.
+ * @note `len == 0` creates an empty range; b_proc_iter_next then returns 0 immediately.
  */
 
 static ATTR_INLINE void

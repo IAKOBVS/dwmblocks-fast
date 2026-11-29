@@ -31,10 +31,10 @@
  * @post N/A.
  *
  * @par Side Effects:
- *   Written/read by A42 via A44.
+ *   Written/read by b_write_obs via b_write_obs_recording.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note Stale PIDs are revalidated by A52; order with AG18 matters (G28).
+ * @note Stale PIDs are revalidated by b_proc_exist_at; order with b_obs_open_pid matters (g_blocks).
  */
 
 unsigned int b_obs_recording_pid;
@@ -48,10 +48,10 @@ unsigned int b_obs_recording_pid;
  * @post N/A.
  *
  * @par Side Effects:
- *   Written/read by A42 via A43.
+ *   Written/read by b_write_obs via b_write_obs_on.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note A44 consults this cache through A42, so A43 must run first.
+ * @note b_write_obs_recording consults this cache through b_write_obs, so b_write_obs_on must run first.
  */
 
 unsigned int b_obs_open_pid;
@@ -60,8 +60,8 @@ unsigned int b_obs_open_pid;
  * @anchor spec_b_write_obs
  * @brief Render an OBS state icon using a cached PID and `/proc` validation.
  *
- * @pre `pid_cache` points to AG17 or AG18; `proc_name` non-NULL; `dst` writable;
- *       A43 must precede A44 in G28.
+ * @pre `pid_cache` points to b_obs_recording_pid or b_obs_open_pid; `proc_name` non-NULL; `dst` writable;
+ *       b_write_obs_on must precede b_write_obs_recording in g_blocks.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
@@ -72,7 +72,7 @@ unsigned int b_obs_open_pid;
  * @param proc_interval Retry interval when the process is running.
  * @param proc_icon_on Icon for running state.
  * @param proc_icon_off Icon for absent state.
- * @return End pointer after the icon, `dst` when offline, or NULL on A54 failure.
+ * @return End pointer after the icon, `dst` when offline, or NULL on b_proc_exist failure.
  * @post PID cache and interval updated; icon written.
  *
  * @par Side Effects:
@@ -130,18 +130,18 @@ b_write_obs(char *dst, unsigned int dst_size, const char *unused, unsigned short
 
 /**
  * @anchor spec_b_write_obs_on
- * @brief Render the OBS-open icon via A42 using AG18.
+ * @brief Render the OBS-open icon via b_write_obs using b_obs_open_pid.
  *
- * @pre As A42; must be ordered before A44 in G28.
+ * @pre As b_write_obs; must be ordered before b_write_obs_recording in g_blocks.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval In/out retry countdown.
- * @return A42's result.
+ * @return b_write_obs's result.
  * @post OBS-open icon rendered.
  *
  * @par Side Effects:
- *   Those of A42.
+ *   Those of b_write_obs.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Uses `"obs"`, `INTERVAL_OBS_ON`, and ICON_OBS_ON/OFF.
@@ -155,22 +155,22 @@ b_write_obs_on(char *dst, unsigned int dst_size, const char *unused, unsigned sh
 
 /**
  * @anchor spec_b_write_obs_recording
- * @brief Render the OBS-recording icon via A42 using AG17.
+ * @brief Render the OBS-recording icon via b_write_obs using b_obs_recording_pid.
  *
- * @pre A43 must have run first (G28 order constraint).
+ * @pre b_write_obs_on must have run first (g_blocks order constraint).
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval In/out retry countdown.
- * @return A42's result.
+ * @return b_write_obs's result.
  * @post Recording icon rendered.
  *
  * @par Side Effects:
- *   Those of A42.
+ *   Those of b_write_obs.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Uses `"obs-ffmpeg-mux"`, `INTERVAL_OBS_RECORDING`, and recording icons;
- *       without A43 first, absent recording sets interval 65535.
+ *       without b_write_obs_on first, absent recording sets interval 65535.
  */
 
 char *

@@ -46,7 +46,7 @@
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note The 4 KiB read may truncate large module lists; matching is substring
- *       based via U13.
+ *       based via u_strstr_len.
  */
 
 char *

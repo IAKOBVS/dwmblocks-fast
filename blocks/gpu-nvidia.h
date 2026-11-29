@@ -42,7 +42,7 @@
  * @par Threading and Reentrancy:
  *   No implementation to characterize.
  * @note FLAG: declaration exists at `blocks/gpu-nvidia.h:29` but no definition
- *       exists; current aggregate behavior lives in A37 (`b_write_gpus`).
+ *       exists; current aggregate behavior lives in b_write_gpus.
  */
 
 char *

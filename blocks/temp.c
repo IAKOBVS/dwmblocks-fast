@@ -36,7 +36,7 @@
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable compile-time constant.
- * @note Used by A63/A66; one byte keeps status layout stable without DIE.
+ * @note Used by b_write_temp_placeholder/b_write_temp_internal; one byte keeps status layout stable without DIE.
  */
 
 #define B_TEMP_PLACEHOLDER "?"
@@ -103,13 +103,13 @@ b_temp_format(char *dst, int read_sz)
 
 /**
  * @anchor spec_b_write_tempfd_internal
- * @brief Read seven sensor bytes from a cached fd and format them via A64.
+ * @brief Read seven sensor bytes from a cached fd and format them via b_temp_format.
  *
  * @pre `fd` open; `dst` writable for 8 bytes.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param fd Open sensor fd.
- * @return A64's end pointer.
+ * @return b_temp_format's end pointer.
  * @post Temperature digits or `?` in `dst`.
  *
  * @par Side Effects:
@@ -130,7 +130,7 @@ b_write_tempfd_internal(char *dst, unsigned int dst_size, int fd)
 
 /**
  * @anchor spec_b_write_temp_internal
- * @brief Open, read and close a temperature file, formatting via A64.
+ * @brief Open, read and close a temperature file, formatting via b_temp_format.
  *
  * @pre `temp_file` NUL-terminated; `dst` writable.
  * @param dst Output buffer.
@@ -164,18 +164,18 @@ b_write_temp_internal(char *dst, unsigned int dst_size, const char *temp_file)
 
 /**
  * @anchor spec_b_write_temp
- * @brief Standard block-writer wrapper around A66.
+ * @brief Standard block-writer wrapper around b_write_temp_internal.
  *
- * @pre As A66.
+ * @pre As b_write_temp_internal.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param temp_file Sensor path.
  * @param interval Countdown (unused).
- * @return A66's end pointer.
- * @post As A66.
+ * @return b_write_temp_internal's end pointer.
+ * @post As b_write_temp_internal.
  *
  * @par Side Effects:
- *   Those of A66.
+ *   Those of b_write_temp_internal.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note `interval` is intentionally unused; retries follow the configured cadence.
@@ -193,21 +193,21 @@ b_write_temp(char *dst, unsigned int dst_size, const char *temp_file, unsigned s
 
 /**
  * @anchor spec_b_write_tempfd
- * @brief Standard block-writer wrapper around A65.
+ * @brief Standard block-writer wrapper around b_write_tempfd_internal.
  *
- * @pre As A65.
+ * @pre As b_write_tempfd_internal.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param fd Open sensor fd.
  * @param interval Countdown (unused).
- * @return A65's end pointer.
- * @post As A65.
+ * @return b_write_tempfd_internal's end pointer.
+ * @post As b_write_tempfd_internal.
  *
  * @par Side Effects:
- *   Those of A65.
+ *   Those of b_write_tempfd_internal.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note Used by A22 (CPU temp) and A38 (nvspeed GPU temp).
+ * @note Used by b_write_cpu_temp (CPU temp) and b_write_gpu_temp (nvspeed GPU temp).
  */
 
 char *

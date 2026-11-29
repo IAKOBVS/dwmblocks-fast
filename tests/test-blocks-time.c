@@ -4,6 +4,8 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-time-bin tests/test-blocks-time.c
  */
 
+/* spec_g_tm_block: cached tm storage is used by the deterministic writers. */
+
 #define NDEBUG 1
 #define _GNU_SOURCE 1
 #include "test-support.h"

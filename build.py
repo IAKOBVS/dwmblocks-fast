@@ -67,6 +67,34 @@ LOCAL_C_INCLUDE_RE: re.Pattern[str] = re.compile(
 TEST_ENGINE_STUB_RE: re.Pattern[str] = re.compile(
     r'^[ \t]*#[ \t]*include[ \t]+"test-engine-stubs\.h"', re.MULTILINE
 )
+SPEC_ANCHOR_RE: re.Pattern[str] = re.compile(r"@anchor\s+(spec_[A-Za-z0-9_]+)")
+SPEC_SOURCE_SUFFIXES: frozenset[str] = frozenset((".c", ".h"))
+SPEC_TEST_SUFFIXES: frozenset[str] = frozenset((".c", ".h"))
+SPEC_SKIP_DIRS: frozenset[str] = frozenset(
+    ("tests", "__pycache__", ".cache", ".mypy_cache")
+)
+# Explicit exemptions: each entry names a contract with no directly testable
+# runtime unit. Reasons are printed by `spec-check --list-exemptions`.
+SPEC_EXEMPTIONS: Mapping[str, str] = {
+    "spec_ASSERT_FUNC": "compiler-provided assert macro; no runtime entity",
+    "spec_ATTR_INLINE": "compiler attribute fallback; no runtime entity",
+    "spec_ATTR_MAYBE_UNUSED": "compiler attribute fallback; no runtime entity",
+    "spec_DBG": "debug-only macro compiled out of test binaries",
+    "spec_DIE_DO": "internal fatal-error macro; DIE abort paths are tested",
+    "spec_HAS_ATTRIBUTE": "preprocessor capability probe",
+    "spec_HAS_BUILTIN": "preprocessor capability probe",
+    "spec_HAVE_RT_SIGNALS": "platform feature gate fixed at compile time",
+    "spec_XGLIBC_PREREQ": "preprocessor capability probe",
+    "spec_macros_have_features": "platform compatibility gate fixed at compile time",
+    "spec_b_audio_alsa_ty": "struct type; behavior tested through its functions",
+    "spec_b_gpu_mon_ty": "enum type; behavior tested through its functions",
+    "spec_b_gpu_ty": "struct type; behavior tested through its functions",
+    "spec_b_gpus_ty": "enum type; behavior tested through its functions",
+    "spec_time_ty": "struct type; behavior tested through its functions",
+    "spec_b_read_temp": "declaration-only prototype with no definition to call",
+    "spec_b_write_gpu_all": "declaration-only prototype with no definition to call",
+    "spec_g_paths_sysfs_resolve": "thin wrapper; path_sysfs_resolve is tested directly",
+}
 T = TypeVar("T")
 
 
@@ -89,7 +117,9 @@ class ResolvedConfig:
     cc: str
     cppflags: str
     cflags: str
+    compile_cflags: str
     ldflags: str
+    dev: bool
     ccache_mode: str
     ccache_launcher: str
     link_launcher: str
@@ -111,6 +141,7 @@ class BuildOptions:
     cc: str
     ccache_mode: str
     ccache_link: bool
+    dev: bool
 
 
 @dataclass(frozen=True)
@@ -129,6 +160,11 @@ class EditOptions:
 @dataclass(frozen=True)
 class BenchOptions:
     rounds: int
+
+
+@dataclass(frozen=True)
+class SpecCheckOptions:
+    list_exemptions: bool
 
 
 @dataclass(frozen=True)
@@ -153,6 +189,8 @@ class CliArgs(argparse.Namespace):
         self.backup: bool = False
         self.apply: bool = False
         self.rounds: int = 11
+        self.dev: bool = False
+        self.list_exemptions: bool = False
 
 
 def _default_jobs() -> int | None:
@@ -181,6 +219,7 @@ def _command_names() -> tuple[str, ...]:
         "build",
         "all",
         "options",
+        "spec-check",
         "config",
         "init-config",
         "disable-cuda",
@@ -213,6 +252,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default="auto",
     )
     common.add_argument("--ccache-link", action="store_true")
+    common.add_argument(
+        "--dev",
+        action="store_true",
+        help="opt-in dev profile: omit -flto and -march=native from compile flags",
+    )
+    common.add_argument(
+        "--list-exemptions",
+        action="store_true",
+        help="spec-check: print the documented exemption list",
+    )
     common.add_argument("-j", "--jobs", type=int, default=_default_jobs())
     common.add_argument("-v", "--verbose", action="store_true")
     common.add_argument("--destdir", default="")
@@ -253,7 +302,10 @@ def _options_for(cli: CliArgs) -> object:
             cc=cli.cc,
             ccache_mode=cli.ccache_mode,
             ccache_link=cli.ccache_link,
+            dev=cli.dev,
         )
+    if cli.command == "spec-check":
+        return SpecCheckOptions(list_exemptions=cli.list_exemptions)
     if cli.command in ("install", "uninstall"):
         return InstallOptions(destdir=cli.destdir, prefix=cli.prefix)
     if cli.command.startswith("disable-"):
@@ -415,11 +467,24 @@ def _resolved_config(ctx: CommandContext) -> ResolvedConfig:
     else:
         launcher = ""
     link_launcher = launcher if ctx.cli.ccache_link else ""
+    cflags = " ".join(part for part in (cflags_optimize, BASE_CFLAGS) if part)
+    # Dev profile changes compile flags only; the link rule keeps release flags.
+    compile_cflags = (
+        " ".join(
+            part
+            for part in cflags.split()
+            if not part.startswith("-flto") and not part.startswith("-march=native")
+        )
+        if ctx.cli.dev
+        else cflags
+    )
     return ResolvedConfig(
         cc=ctx.cli.cc,
         cppflags=variables.get("CPPFLAGS", ""),
-        cflags=" ".join(part for part in (cflags_optimize, BASE_CFLAGS) if part),
+        cflags=cflags,
+        compile_cflags=compile_cflags,
         ldflags=" ".join(part for part in ldparts if part),
+        dev=ctx.cli.dev,
         ccache_mode=mode,
         ccache_launcher=launcher,
         link_launcher=link_launcher,
@@ -436,6 +501,8 @@ def _option_args(config: ResolvedConfig) -> str:
     ]
     if config.link_launcher:
         parts.append("--ccache-link")
+    if config.dev:
+        parts.append("--dev")
     return " ".join(parts)
 
 
@@ -446,11 +513,15 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
     prog_link = " ".join(("dwmblocks-fast.o", *BLOCK_OBJS, *REQ_OBJS))
     scripts = config.scripts
     tests = config.tests
+    regenerate_command = (
+        "python3 build.py generate --dev" if config.dev else "python3 build.py generate"
+    )
     lines = [
         "ninja_required_version = 1.11",
         f"cc = {shlex.quote(config.cc)}",
         "cppflags = " + config.cppflags,
         "cflags = " + config.cflags,
+        "compile_cflags = " + config.compile_cflags,
         "ldflags = " + config.ldflags,
         "ldflags_rt = -lrt",
         "bin_dir = bin",
@@ -463,18 +534,18 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         "subcommand = options",
         "",
         "rule regenerate_ninja",
-        "  command = python3 build.py generate",
+        f"  command = {regenerate_command}",
         "  description = REGENERATE build.ninja",
         "  generator = 1",
         "",
         "rule cc_obj",
-        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $cflags $cppflags -c $src -o $out",
+        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags -c $src -o $out",
         "  depfile = $out.d",
         "  deps = gcc",
         "  description = CC $out",
         "",
         "rule cc_obj_test",
-        "  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $cflags $cppflags -c $src -o $out",
+        "  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags -c $src -o $out",
         "  depfile = $out.d",
         "  deps = gcc",
         "  description = CC $out",
@@ -570,6 +641,8 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
             "  subcommand = generate",
             "build typecheck: call_build_py",
             "  subcommand = typecheck",
+            "build spec-check: call_build_py",
+            "  subcommand = spec-check",
             "build init-config: call_build_py",
             "  subcommand = init-config",
             "build clean: call_build_py",
@@ -615,6 +688,100 @@ def _run(ctx: CommandContext, args: tuple[str, ...]) -> int:
     return completed.returncode
 
 
+def _spec_source_paths(root: Path) -> tuple[Path, ...]:
+    paths: list[Path] = []
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix not in SPEC_SOURCE_SUFFIXES:
+            continue
+        parts = path.relative_to(root).parts[:-1]
+        if any(part in SPEC_SKIP_DIRS or part.startswith(".git") for part in parts):
+            continue
+        paths.append(path)
+    return tuple(sorted(paths))
+
+
+def _spec_test_paths(root: Path) -> tuple[Path, ...]:
+    tests_dir = root / "tests"
+    return tuple(
+        sorted(
+            path
+            for path in tests_dir.rglob("*")
+            if path.is_file()
+            and (path.suffix in SPEC_TEST_SUFFIXES or path.name.endswith("-run"))
+        )
+    )
+
+
+def _spec_collect_anchors(
+    root: Path, sources: tuple[Path, ...]
+) -> tuple[dict[str, list[str]], list[str]]:
+    anchors: dict[str, list[str]] = {}
+    for path in sources:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        rel = path.relative_to(root).as_posix()
+        for match in SPEC_ANCHOR_RE.finditer(text):
+            anchor = match.group(1)
+            line = text.count("\n", 0, match.start()) + 1
+            anchors.setdefault(anchor, []).append(f"{rel}:{line}")
+    duplicates = sorted(name for name, places in anchors.items() if len(places) > 1)
+    return anchors, duplicates
+
+
+def _spec_mentions(
+    root: Path, anchors: Mapping[str, list[str]], tests: tuple[Path, ...]
+) -> dict[str, list[str]]:
+    texts = tuple(
+        (path, path.read_text(encoding="utf-8", errors="replace")) for path in tests
+    )
+    mentions: dict[str, list[str]] = {}
+    for anchor in anchors:
+        pattern = re.compile(
+            r"(?<![A-Za-z0-9_])" + re.escape(anchor) + r"(?![A-Za-z0-9_])"
+        )
+        mentions[anchor] = [
+            path.relative_to(root).as_posix()
+            for path, text in texts
+            if pattern.search(text) is not None
+        ]
+    return mentions
+
+
+def _cmd_spec_check(ctx: CommandContext, options: SpecCheckOptions) -> int:
+    sources = _spec_source_paths(ctx.root)
+    tests = _spec_test_paths(ctx.root)
+    anchors, duplicates = _spec_collect_anchors(ctx.root, sources)
+    mentions = _spec_mentions(ctx.root, anchors, tests)
+
+    errors: list[str] = []
+    for anchor in duplicates:
+        errors.append(f"duplicate anchor {anchor}: {', '.join(anchors[anchor])}")
+    untraced = sorted(
+        anchor
+        for anchor in anchors
+        if not mentions[anchor] and anchor not in SPEC_EXEMPTIONS
+    )
+    for anchor in untraced:
+        errors.append(f"{anchor}: no exact mention in any test file")
+    stale = sorted(anchor for anchor in SPEC_EXEMPTIONS if anchor not in anchors)
+    for anchor in stale:
+        errors.append(f"stale exemption for missing anchor {anchor}")
+
+    traced = sum(1 for places in mentions.values() if places)
+    print(
+        f"spec-check: {len(anchors)} anchors, {len(tests)} test files, "
+        f"{traced} traced, {len(SPEC_EXEMPTIONS)} exempted"
+    )
+    if options.list_exemptions:
+        for anchor, reason in sorted(SPEC_EXEMPTIONS.items()):
+            print(f"  exempt {anchor}: {reason}")
+    for error in errors:
+        print(f"error: {error}", file=sys.stderr)
+    if errors:
+        return 1
+    print("spec-check: OK")
+    return 0
+
+
 def _cmd_generate(ctx: CommandContext, options: NoOptions) -> int:
     _write_ninja(ctx)
     print("generated build.ninja")
@@ -635,9 +802,11 @@ def _cmd_build(ctx: CommandContext, options: BuildOptions) -> int:
 
 def _cmd_options(ctx: CommandContext, options: NoOptions) -> int:
     config = _resolved_config(ctx)
-    print("dwmblocks-fast build options:")
+    profile = "dev" if config.dev else "release"
+    print(f"dwmblocks-fast build options ({profile} profile):")
     print(f"CPPFLAGS = {config.cppflags}")
     print(f"CFLAGS   = {config.cflags}")
+    print(f"COMPILE  = {config.compile_cflags}")
     print(f"LDFLAGS  = {config.ldflags}")
     print(f"CC       = {config.cc}")
     if config.ccache_launcher:
@@ -981,12 +1150,17 @@ def _run_bench(ctx: CommandContext, options: object) -> int:
     return _cmd_bench(ctx, _as_options(options, BenchOptions))
 
 
+def _run_spec_check(ctx: CommandContext, options: object) -> int:
+    return _cmd_spec_check(ctx, _as_options(options, SpecCheckOptions))
+
+
 def _handlers() -> Mapping[str, Callable[[CommandContext, object], int]]:
     return {
         "generate": _run_no_options(_cmd_generate),
         "build": _run_build,
         "all": _run_build,
         "options": _run_no_options(_cmd_options),
+        "spec-check": _run_spec_check,
         "config": _run_no_options(_cmd_config),
         "init-config": _run_no_options(_cmd_init_config),
         "disable-cuda": _run_disable("cuda"),

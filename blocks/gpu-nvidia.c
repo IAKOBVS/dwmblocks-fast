@@ -64,7 +64,7 @@
  *   None.
  * @par Threading and Reentrancy:
  *   Plain data type; main-loop use only.
- * @note Fields are filled by A33–A36 and aggregated by A37.
+ * @note Fields are filled by b_gpu_read_temp, b_gpu_read_usage, b_gpu_read_usage_vram, b_gpu_read_usage_power and aggregated by b_write_gpus.
  */
 
 typedef struct {
@@ -87,8 +87,8 @@ typedef struct {
  * @par Side Effects:
  *   None.
  * @par Threading and Reentrancy:
- *   Plain data type; AG15 is main-loop state.
- * @note A29 frees `buf` but does not clear `init` — a latent issue noted in A29.
+ *   Plain data type; b_gpu is main-loop state.
+ * @note b_gpu_cleanup frees `buf` but does not clear `init` — a latent issue noted in b_gpu_cleanup.
  */
 
 typedef struct {
@@ -107,17 +107,17 @@ typedef struct {
  * @post N/A.
  *
  * @par Side Effects:
- *   Mutated by A29/A32 and read by A33–A37.
+ *   Mutated by b_gpu_cleanup/b_gpu_init and read by b_gpu_read_temp, b_gpu_read_usage, b_gpu_read_usage_vram, b_gpu_read_usage_power, b_write_gpus.
  * @par Threading and Reentrancy:
  *   Main-loop global; no locking.
- * @note `buf` is calloc-owned; A29 frees it without clearing `init`.
+ * @note `buf` is calloc-owned; b_gpu_cleanup frees it without clearing `init`.
  */
 
 b_gpu_ty b_gpu;
 
 /**
  * @anchor spec_b_gpus_ty
- * @brief Metric selector passed to A37.
+ * @brief Metric selector passed to b_write_gpus.
  *
  * @details Values: `B_GPU_MON_TEMP`, `B_GPU_MON_USAGE`, `B_GPU_MON_VRAM`,
  *          `B_GPU_MON_POWER_USAGE`.
@@ -130,7 +130,7 @@ b_gpu_ty b_gpu;
  *   None.
  * @par Threading and Reentrancy:
  *   Immutable enum; no synchronization.
- * @note An out-of-range value hits no switch case in A37 and renders zero.
+ * @note An out-of-range value hits no switch case in b_write_gpus and renders zero.
  */
 
 typedef enum {
@@ -150,7 +150,7 @@ typedef enum {
  * @post N/A.
  *
  * @par Side Effects:
- *   Opened by A38; read via A68.
+ *   Opened by b_write_gpu_temp; read via b_write_tempfd.
  * @par Threading and Reentrancy:
  *   Main-loop global.
  * @note Has external linkage despite being file-local in intent.
@@ -170,7 +170,7 @@ int b_gpu_temp_fd = -1;
  *   Frees heap memory; shuts down the NVML library.
  * @par Threading and Reentrancy:
  *   Main-loop error path only.
- * @note `init` and `deviceCount` are not cleared, so a later A37 could skip
+ * @note `init` and `deviceCount` are not cleared, so a later b_write_gpus could skip
  *       reinitialization with a NULL buffer; flagged as a latent issue.
  * @param void No parameters.
  */
@@ -196,7 +196,7 @@ b_gpu_cleanup(void)
  *   Writes stderr; shuts down NVML and frees memory.
  * @par Threading and Reentrancy:
  *   Main-loop error path only.
- * @note Used through `DIE_DO(A30())`; `assert(0)` follows in debug builds.
+ * @note Used through `DIE_DO(b_gpu_err())`; `assert(0)` follows in debug builds.
  * @param void No parameters.
  */
 
@@ -248,10 +248,10 @@ b_gpu_nvmlDeviceGetTemperature(nvmlDevice_t dev, nvmlTemperatureSensors_t sensor
  *
  * @pre NVML library/driver present; `USE_CUDA`.
  * @return void; no value; failures exit or assert.
- * @post AG15 `buf`, `deviceCount` and `init` populated; NVML initialized.
+ * @post b_gpu `buf`, `deviceCount` and `init` populated; NVML initialized.
  *
  * @par Side Effects:
- *   Initializes NVML, allocates memory, may clean up through A30.
+ *   Initializes NVML, allocates memory, may clean up through b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note `deviceCount == 0` may make `calloc(0, ...)` return NULL and be treated
@@ -281,7 +281,7 @@ b_gpu_init(void)
 
 /**
  * @anchor spec_b_gpu_read_temp
- * @brief Read GPU temperature and route NVML errors through DIE/A30.
+ * @brief Read GPU temperature and route NVML errors through DIE/b_gpu_err.
  *
  * @pre NVML initialized.
  * @param dev NVML device handle.
@@ -290,10 +290,10 @@ b_gpu_init(void)
  * @post `*temp` filled; `b_gpu.ret` set.
  *
  * @par Side Effects:
- *   NVML query; possible global cleanup via A30.
+ *   NVML query; possible global cleanup via b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note Always requests `NVML_TEMPERATURE_GPU` through A31.
+ * @note Always requests `NVML_TEMPERATURE_GPU` through b_gpu_nvmlDeviceGetTemperature.
  */
 
 static ATTR_INLINE unsigned int
@@ -307,7 +307,7 @@ b_gpu_read_temp(nvmlDevice_t dev, unsigned int *temp)
 
 /**
  * @anchor spec_b_gpu_read_usage
- * @brief Read GPU utilization percent and route errors through DIE/A30.
+ * @brief Read GPU utilization percent and route errors through DIE/b_gpu_err.
  *
  * @pre NVML initialized.
  * @param dev NVML device handle.
@@ -316,7 +316,7 @@ b_gpu_read_temp(nvmlDevice_t dev, unsigned int *temp)
  * @post `*utilization` filled; `b_gpu.ret` set.
  *
  * @par Side Effects:
- *   NVML query; possible cleanup via A30.
+ *   NVML query; possible cleanup via b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note The struct's memory-utilization field is filled but ignored here.
@@ -342,7 +342,7 @@ b_gpu_read_usage(nvmlDevice_t dev, nvmlUtilization_t *utilization)
  * @post `*memory` filled; `b_gpu.ret` set.
  *
  * @par Side Effects:
- *   NVML query; possible cleanup via A30.
+ *   NVML query; possible cleanup via b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note `total == 0` produces a long-double infinity cast to unsigned, which is
@@ -369,7 +369,7 @@ b_gpu_read_usage_vram(nvmlDevice_t dev, nvmlMemory_t *memory)
  * @post `*power` holds the converted value; `b_gpu.ret` set.
  *
  * @par Side Effects:
- *   NVML query; possible cleanup via A30.
+ *   NVML query; possible cleanup via b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Fractional watts are truncated; the error check follows the conversion.
@@ -396,7 +396,7 @@ b_gpu_read_usage_power(nvmlDevice_t dev, unsigned int *power)
  * @anchor spec_b_write_gpus
  * @brief Render an aggregate NVML metric across all visible GPUs.
  *
- * @pre NVML available; `mon_type` is one of AT05; `dst` writable.
+ * @pre NVML available; `mon_type` is one of b_gpus_ty; `dst` writable.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
@@ -407,7 +407,7 @@ b_gpu_read_usage_power(nvmlDevice_t dev, unsigned int *power)
  * @post Aggregate metric written to `dst`.
  *
  * @par Side Effects:
- *   Initializes NVML via A32 if needed; queries devices; may clean up on error.
+ *   Initializes NVML via b_gpu_init if needed; queries devices; may clean up on error.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Percent/temperature values are averaged across devices; power values
@@ -456,7 +456,7 @@ b_write_gpus(char *dst, unsigned int dst_size, const char *unused, unsigned shor
  *
  * @pre `USE_CUDA`; either the nvspeed file or NVML is available.
  * @param dst Output buffer.
- * @param dst_size Capacity forwarded to A68 in the nvspeed branch.
+ * @param dst_size Capacity forwarded to b_write_tempfd in the nvspeed branch.
  * @param temp_file nvspeed sensor path (ignored in the NVML branch).
  * @param interval Countdown forwarded to the selected renderer.
  * @return End pointer.
@@ -466,7 +466,7 @@ b_write_gpus(char *dst, unsigned int dst_size, const char *unused, unsigned shor
  *   Opens a sensor fd or issues NVML queries.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note AG16 caches the fd, so `temp_file` is ignored after the first successful
+ * @note b_gpu_temp_fd caches the fd, so `temp_file` is ignored after the first successful
  *       open; missing sensors write `?` rather than aborting.
  */
 
@@ -489,18 +489,18 @@ b_write_gpu_temp(char *dst, unsigned int dst_size, const char *temp_file, unsign
 
 /**
  * @anchor spec_b_write_gpu_usage
- * @brief Render aggregate GPU utilization via A37.
+ * @brief Render aggregate GPU utilization via b_write_gpus.
  *
  * @pre NVML initialized or initializable.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return A37's end pointer.
+ * @return b_write_gpus's end pointer.
  * @post Utilization percent written.
  *
  * @par Side Effects:
- *   Those of A37.
+ *   Those of b_write_gpus.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Selects `B_GPU_MON_USAGE` with `max_digits == 3`.
@@ -514,18 +514,18 @@ b_write_gpu_usage(char *dst, unsigned int dst_size, const char *unused, unsigned
 
 /**
  * @anchor spec_b_write_gpu_usage_vram
- * @brief Render aggregate VRAM usage via A37.
+ * @brief Render aggregate VRAM usage via b_write_gpus.
  *
  * @pre NVML initialized or initializable.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return A37's end pointer.
+ * @return b_write_gpus's end pointer.
  * @post VRAM percent written.
  *
  * @par Side Effects:
- *   Those of A37.
+ *   Those of b_write_gpus.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Selects `B_GPU_MON_VRAM` with `max_digits == 3`.
@@ -539,18 +539,18 @@ b_write_gpu_usage_vram(char *dst, unsigned int dst_size, const char *unused, uns
 
 /**
  * @anchor spec_b_write_gpu_usage_power
- * @brief Render aggregate GPU power via A37.
+ * @brief Render aggregate GPU power via b_write_gpus.
  *
  * @pre NVML initialized or initializable.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return A37's end pointer.
+ * @return b_write_gpus's end pointer.
  * @post Watts written.
  *
  * @par Side Effects:
- *   Those of A37.
+ *   Those of b_write_gpus.
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Selects `B_GPU_MON_POWER_USAGE` with unlimited width, so multiple GPUs

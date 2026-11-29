@@ -47,11 +47,11 @@
  * @post N/A.
  *
  * @par Side Effects:
- *   Read by F04/F21; entries mutated in place by F04 and F21.
+ *   Read by g_getcmds_init/g_paths_sysfs_resolve; entries mutated in place by g_getcmds_init and g_paths_sysfs_resolve.
  * @par Threading and Reentrancy:
  *   Startup/init and main-loop state; no locking.
- * @note Must stay within 32 entries for F06's `unsigned char` print indices;
- *       pad strings are validated by F03.
+ * @note Must stay within 32 entries for g_getcmds's `unsigned char` print indices;
+ *       pad strings are validated by b_init.
  */
 
 static ATTR_MAYBE_UNUSED g_block_ty g_blocks[] = {

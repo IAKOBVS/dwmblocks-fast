@@ -4,6 +4,13 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-blocks-cpu-bin tests/test-blocks-cpu.c
  */
 
+/* Spec contracts exercised here:
+ * spec_SIZE_T_MAX_DIGITS spec_b_write_cpu_temp spec_b_write_cpu_usage
+ * spec_b_write_cpu_usage_power spec_energy_max_range spec_fd_cpu_temp
+ * spec_fd_cpu_usage spec_fd_cpu_usage_power spec_last_clock spec_last_cpu
+ * spec_last_energy
+ */
+
 #define NDEBUG 1
 #include "test-support.h"
 
