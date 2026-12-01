@@ -62,7 +62,7 @@ VAR_REF_RE: re.Pattern[str] = re.compile(
     r"\$\((?P<name>[A-Za-z_][A-Za-z0-9_]*)\)"
 )
 LOCAL_C_INCLUDE_RE: re.Pattern[str] = re.compile(
-    r'^[ \t]*#[ \t]*include[ \t]+"\.\./(?P<include>[^"\n]+\.c)"', re.MULTILINE
+    r'^[ \t]*#[ \t]*include[ \t]+"(?:\.\./)?(?P<include>[^"\n]+\.c)"', re.MULTILINE
 )
 TEST_ENGINE_STUB_RE: re.Pattern[str] = re.compile(
     r'^[ \t]*#[ \t]*include[ \t]+"test-engine-stubs\.h"', re.MULTILINE
@@ -71,8 +71,11 @@ SPEC_ANCHOR_RE: re.Pattern[str] = re.compile(r"@anchor\s+(spec_[A-Za-z0-9_]+)")
 SPEC_SOURCE_SUFFIXES: frozenset[str] = frozenset((".c", ".h"))
 SPEC_TEST_SUFFIXES: frozenset[str] = frozenset((".c", ".h"))
 SPEC_SKIP_DIRS: frozenset[str] = frozenset(
-    ("tests", "__pycache__", ".cache", ".mypy_cache")
+    ("test", "tests", "__pycache__", ".cache", ".mypy_cache")
 )
+TEST_INCLUDE_FLAGS: str = "-I . -I test/include"
+TEST_BUILD_DIR: str = "test/build"
+GENERATED_DIR: str = "test/build/generated"
 # Explicit exemptions: each entry names a contract with no directly testable
 # runtime unit. Reasons are printed by `spec-check --list-exemptions`.
 SPEC_EXEMPTIONS: Mapping[str, str] = {
@@ -126,6 +129,7 @@ class ResolvedConfig:
     ccache_available: bool
     scripts: tuple[str, ...]
     tests: tuple[TestSpec, ...]
+    test_inputs: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -389,41 +393,50 @@ def _discover_scripts(root: Path) -> tuple[str, ...]:
     return tuple(f"bin/{name}" for name in names)
 
 
-def _discover_tests(root: Path) -> tuple[TestSpec, ...]:
-    tests_dir = root / "tests"
-    sources = sorted(
-        path for path in tests_dir.glob("test-*.c") if path.is_file()
+def _generated_runner_source(root: Path, slug: str) -> str:
+    path = root / GENERATED_DIR / f"{slug}.c"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'#include "test/support/{slug}-runner.h"\n', encoding="utf-8")
+    return path.relative_to(root).as_posix()
+
+
+def _fixture_link_inputs(fixture: Path, slug: str) -> tuple[tuple[str, ...], str]:
+    text = fixture.read_text(encoding="utf-8", errors="replace")
+    included = set(LOCAL_C_INCLUDE_RE.findall(text))
+    ldflags = "-lrt" if slug == "integration-signals" else ""
+    if slug == "integration-signals" or "test-engine-stubs.h" in text:
+        return (), ldflags
+    excluded = {_obj_path(path) for path in included if path.startswith("blocks/")}
+    return (
+        tuple(obj for obj in (*BLOCK_OBJS, *REQ_OBJS) if obj not in excluded),
+        ldflags,
     )
+
+
+def _discover_tests(root: Path) -> tuple[tuple[TestSpec, ...], tuple[str, ...]]:
+    support_dir = root / "test/support"
+    runner_headers = sorted(support_dir.glob("*-runner.h"))
     specs: list[TestSpec] = []
-    for source in sources:
-        name = source.stem
-        binary = f"tests/{name}-bin"
-        runner_path = tests_dir / f"{name}-run"
-        runner = f"tests/{name}-run" if runner_path.is_file() else None
-        included = _included_c_objects(source)
-        link_inputs: tuple[str, ...]
-        if name == "test-stress":
-            link_inputs = ()
-            ldflags = "-lrt"
-        elif _uses_engine_stubs(source):
-            link_inputs = ()
-            ldflags = ""
-        else:
-            link_inputs = tuple(
-                obj for obj in (*BLOCK_OBJS, *REQ_OBJS) if obj not in included
-            )
-            ldflags = ""
+    for header in runner_headers:
+        slug = header.name[: -len("-runner.h")]
+        source = _generated_runner_source(root, slug)
+        fixture = support_dir / f"{slug}-fixture.h"
+        link_inputs, ldflags = _fixture_link_inputs(fixture, slug)
         specs.append(
             TestSpec(
-                name=name,
-                source=source.relative_to(root).as_posix(),
-                binary=binary,
-                runner=runner,
+                name=slug,
+                source=source,
+                binary=f"{TEST_BUILD_DIR}/{slug}-bin",
+                runner=None,
                 link_inputs=link_inputs,
                 ldflags=ldflags,
             )
         )
-    return tuple(specs)
+    inputs: list[str] = []
+    for path in sorted((root / "test").rglob("*")):
+        if path.is_file() and (path.suffix in (".c", ".h") or path.name == "test-run"):
+            inputs.append(path.relative_to(root).as_posix())
+    return tuple(specs), tuple(inputs)
 
 
 def _validate_config(ctx: CommandContext) -> None:
@@ -478,6 +491,7 @@ def _resolved_config(ctx: CommandContext) -> ResolvedConfig:
         if ctx.cli.dev
         else cflags
     )
+    tests, test_inputs = _discover_tests(ctx.root)
     return ResolvedConfig(
         cc=ctx.cli.cc,
         cppflags=variables.get("CPPFLAGS", ""),
@@ -490,7 +504,8 @@ def _resolved_config(ctx: CommandContext) -> ResolvedConfig:
         link_launcher=link_launcher,
         ccache_available=ccache_available,
         scripts=_discover_scripts(ctx.root),
-        tests=_discover_tests(ctx.root),
+        tests=tests,
+        test_inputs=test_inputs,
     )
 
 
@@ -513,6 +528,7 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
     prog_link = " ".join(("dwmblocks-fast.o", *BLOCK_OBJS, *REQ_OBJS))
     scripts = config.scripts
     tests = config.tests
+    test_deps = " ".join(config.test_inputs)
     regenerate_command = (
         "python3 build.py generate --dev" if config.dev else "python3 build.py generate"
     )
@@ -524,6 +540,9 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         "compile_cflags = " + config.compile_cflags,
         "ldflags = " + config.ldflags,
         "ldflags_rt = -lrt",
+        f"testincludeflags = {TEST_INCLUDE_FLAGS}",
+        f"generated_dir = {GENERATED_DIR}",
+        f"test_build_dir = {TEST_BUILD_DIR}",
         "bin_dir = bin",
         f"cc_launcher = {config.ccache_launcher}",
         f"link_launcher = {config.link_launcher}",
@@ -539,23 +558,23 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         "  generator = 1",
         "",
         "rule cc_obj",
-        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags -c $src -o $out",
+        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags $testincludeflags -c $src -o $out",
         "  depfile = $out.d",
         "  deps = gcc",
         "  description = CC $out",
         "",
         "rule cc_obj_test",
-        "  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags -c $src -o $out",
+        "  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags $testincludeflags -c $src -o $out",
         "  depfile = $out.d",
         "  deps = gcc",
         "  description = CC $out",
         "",
         "rule link",
-        "  command = mkdir -p $outdir && $link_launcher $cc $cflags $cppflags $in -o $out $ldflags $ldflags_extra && $post_link",
+        "  command = mkdir -p $outdir && $link_launcher $cc $cflags $cppflags $testincludeflags $in -o $out $ldflags $ldflags_extra && $post_link",
         "  description = LINK $out",
         "",
         "rule link_bench",
-        "  command = mkdir -p tests && $cc $cflags $cppflags $in -o $out",
+        "  command = mkdir -p $test_build_dir && $cc $cflags $cppflags $testincludeflags $in -o $out",
         "  description = LINK $out",
         "",
         "rule generate_cpu_temp",
@@ -570,7 +589,7 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         "  command = python3 build.py $subcommand $extra_args",
         "  description = BUILD.PY $subcommand",
         "",
-        "build build.ninja: regenerate_ninja build.py config.mk config.h blocks.h tests scripts",
+        f"build build.ninja: regenerate_ninja build.py config.mk config.h blocks.h test scripts {test_deps}",
         "build config.stamp: phony " + " ".join(CONFIG_FILES),
     ]
     if not (ctx.root / "cpu-temp-file.generated.h").is_file():
@@ -619,17 +638,19 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
     for spec in tests:
         line_inputs = " ".join((spec.source, *spec.link_inputs))
         lines.append(f"build {spec.binary}: link {line_inputs} | {header_deps}")
-        lines.append("  outdir = tests")
+        lines.append(f"  outdir = {TEST_BUILD_DIR}")
         if spec.ldflags:
             lines.append(f"  ldflags = {spec.ldflags}")
     lines.extend(
         [
-            f"build tests/test-run-bin: link test.o {block_link} | {header_deps}",
-            "  outdir = tests",
-            "  post_link = command -v setcap >/dev/null 2>&1 && sudo -n setcap cap_dac_read_search+ep tests/test-run-bin 2>/dev/null || true",
+            f"build {TEST_BUILD_DIR}/check-bin: link test.o {block_link} | {header_deps}",
+            f"  outdir = {TEST_BUILD_DIR}",
+            f"  post_link = command -v setcap >/dev/null 2>&1 && sudo -n setcap cap_dac_read_search+ep {TEST_BUILD_DIR}/check-bin 2>/dev/null || true",
         ]
     )
-    lines.append("build tests/bench-blocks-bin: link_bench tests/bench-blocks.c | config.h blocks.h")
+    lines.append(
+        f"build {TEST_BUILD_DIR}/bench-blocks-bin: link_bench test/bench/bench-blocks.c | config.h blocks.h"
+    )
     lines.extend(
         [
             "build options: call_build_py",
@@ -662,12 +683,12 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         )
     all_targets = ["options", "bin/dwmblocks-fast", *scripts]
     lines.append("build all: phony " + " ".join(all_targets))
-    lines.append("build check: phony bin/dwmblocks-fast test.o tests/test-run-bin")
+    lines.append(f"build check: phony bin/dwmblocks-fast test.o {TEST_BUILD_DIR}/check-bin")
     for spec in tests:
         lines.append(f"build {spec.name}: phony {spec.binary}")
     test_all_targets = ["check", *(spec.name for spec in tests)]
     lines.append("build test-all: phony " + " ".join(test_all_targets))
-    lines.append("build bench-blocks: phony tests/bench-blocks-bin")
+    lines.append(f"build bench-blocks: phony {TEST_BUILD_DIR}/bench-blocks-bin")
     lines.append("default all")
     return lines
 
@@ -701,13 +722,13 @@ def _spec_source_paths(root: Path) -> tuple[Path, ...]:
 
 
 def _spec_test_paths(root: Path) -> tuple[Path, ...]:
-    tests_dir = root / "tests"
+    test_dir = root / "test"
     return tuple(
         sorted(
             path
-            for path in tests_dir.rglob("*")
+            for path in test_dir.rglob("*")
             if path.is_file()
-            and (path.suffix in SPEC_TEST_SUFFIXES or path.name.endswith("-run"))
+            and (path.suffix in SPEC_TEST_SUFFIXES or path.name == "test-run")
         )
     )
 
@@ -959,6 +980,9 @@ def _cmd_clean(ctx: CommandContext, options: NoOptions) -> int:
         "tests/*-bin",
         "tests/*.o",
         "tests/*.d",
+        f"{TEST_BUILD_DIR}/*.o",
+        f"{TEST_BUILD_DIR}/*.d",
+        TEST_BUILD_DIR,
         "bin/dwmblocks-fast",
         "bin/dwmblocks-fast-*",
         ".ninja_deps",
@@ -1046,7 +1070,8 @@ def _run_test(ctx: CommandContext, spec: TestSpec) -> int:
 
 def _cmd_check(ctx: CommandContext, options: NoOptions) -> int:
     _write_ninja(ctx)
-    ret = _run(ctx, ("ninja", "-v", "tests/test-run-bin"))
+    check_bin = f"{TEST_BUILD_DIR}/check-bin"
+    ret = _run(ctx, ("ninja", "-v", check_bin))
     try:
         if ret == 0:
             ret = _run_test(
@@ -1054,14 +1079,14 @@ def _cmd_check(ctx: CommandContext, options: NoOptions) -> int:
                 TestSpec(
                     name="test-run",
                     source="dwmblocks-fast.c",
-                    binary="tests/test-run-bin",
-                    runner="tests/test-run",
+                    binary=check_bin,
+                    runner="test/support/test-run",
                     link_inputs=(),
                     ldflags="",
                 ),
             )
     finally:
-        _remove_paths((ctx.root / "test.o", ctx.root / "tests/test-run-bin"))
+        _remove_paths((ctx.root / "test.o", ctx.root / check_bin))
     return ret
 
 
@@ -1091,12 +1116,13 @@ def _cmd_test_all(ctx: CommandContext, options: NoOptions) -> int:
 
 def _cmd_bench(ctx: CommandContext, options: BenchOptions) -> int:
     _write_ninja(ctx)
-    ret = _run(ctx, ("ninja", "-v", "tests/bench-blocks-bin"))
+    bench_bin = f"{TEST_BUILD_DIR}/bench-blocks-bin"
+    ret = _run(ctx, ("ninja", "-v", bench_bin))
     try:
         if ret == 0:
-            ret = _run(ctx, ("./tests/bench-blocks-bin", str(options.rounds)))
+            ret = _run(ctx, (f"./{bench_bin}", str(options.rounds)))
     finally:
-        (ctx.root / "tests/bench-blocks-bin").unlink(missing_ok=True)
+        (ctx.root / bench_bin).unlink(missing_ok=True)
     return ret
 
 
@@ -1170,10 +1196,10 @@ def _handlers() -> Mapping[str, Callable[[CommandContext, object], int]]:
         "install": _run_install,
         "uninstall": _run_uninstall,
         "check": _run_no_options(_cmd_check),
-        "test-stress": _run_named_test("test-stress"),
-        "test-edge-cases": _run_named_test("test-edge-cases"),
-        "test-time": _run_named_test("test-time"),
-        "test-status": _run_named_test("test-status"),
+        "test-stress": _run_named_test("unit-signals"),
+        "test-edge-cases": _run_named_test("unit-edge_cases"),
+        "test-time": _run_named_test("unit-time_tz"),
+        "test-status": _run_named_test("unit-engine_status"),
         "test-all": _run_no_options(_cmd_test_all),
         "bench-blocks": _run_bench,
         "typecheck": _run_no_options(_cmd_typecheck),
