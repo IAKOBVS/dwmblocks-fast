@@ -54,8 +54,8 @@ test/build/
 *.i*86
 *.x86_64
 *.hex
-dwmblocks
-dwmblocks-fast
+/dwmblocks
+/dwmblocks-fast
 
 # Debug files
 *.dSYM/

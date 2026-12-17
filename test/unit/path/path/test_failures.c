@@ -1,0 +1,22 @@
+/* Spec contracts: spec_path_sysfs_resolve */
+static void case_test_failures_test_path_test_failures(void){
+	printf("  [path 3] no match / glob error / non-sys path            ... ");
+	reset();
+	test_path_glob_ret = GLOB_NOMATCH;
+	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
+	           "GLOB_NOMATCH returns NULL");
+	TEST_CHECK_EQ(test_path_globfree_count, 1, "glob storage freed on no match");
+
+	reset();
+	test_path_glob_ret = GLOB_NOSPACE;
+	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
+	           "glob error returns NULL");
+	TEST_CHECK_EQ(test_path_globfree_count, 0, "glob storage not freed on glob error");
+
+	reset();
+	TEST_CHECK(path_sysfs_resolve("/tmp/not-a-sysfs-file") == NULL,
+	           "non-sys path does not match the rewrite pattern");
+	TEST_CHECK_EQ(test_path_glob_count, 0, "non-sys path skips glob");
+	TEST_CHECK(path_sysfs_resolve("/sys/devices") == NULL,
+	           "malformed sysfs path does not match");
+}

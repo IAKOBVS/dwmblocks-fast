@@ -402,7 +402,10 @@ def _generated_runner_source(root: Path, slug: str) -> str:
 
 def _fixture_link_inputs(fixture: Path, slug: str) -> tuple[tuple[str, ...], str]:
     text = fixture.read_text(encoding="utf-8", errors="replace")
-    included = set(LOCAL_C_INCLUDE_RE.findall(text))
+    included = {
+        match.groupdict("")["include"]
+        for match in LOCAL_C_INCLUDE_RE.finditer(text)
+    }
     ldflags = "-lrt" if slug == "integration-signals" else ""
     if slug == "integration-signals" or "test-engine-stubs.h" in text:
         return (), ldflags
