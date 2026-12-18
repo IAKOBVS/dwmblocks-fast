@@ -20,6 +20,10 @@
 #include "temp.h"
 #include <unistd.h>
 
+#if USE_NVSPEED
+#	include "binaryfs.h"
+#endif
+
 #ifdef USE_CUDA
 #	ifndef NVML_HEADER
 /**
@@ -140,6 +144,28 @@ typedef enum {
 	B_GPU_MON_POWER_USAGE
 } b_gpus_ty;
 
+#if USE_NVSPEED && USE_NVSPEED_BFS
+/**
+ * @anchor spec_b_gpu_temp_bfs
+ * @brief binaryfs reader for the nvspeed GPU temperature counter.
+ *
+ * @pre Opened lazily by b_write_gpu_temp with bfs_reader_open.
+ * @param N/A Not a function.
+ * @return N/A Not a function.
+ * @post Holds the mmap'd int64 counter (whole degrees Celsius) once attached.
+ *
+ * @par Side Effects:
+ *   Read via the non-blocking bfs_read_weak.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ * @note Re-attaches automatically across nvspeed restarts.
+ */
+static bfs_reader_ty b_gpu_temp_bfs;
+static int b_gpu_temp_bfs_opened;
+/* Heartbeat: seq is bumped by nvspeed every loop. */
+static uint64_t b_gpu_temp_bfs_last_seq;
+static unsigned int b_gpu_temp_bfs_stale_ticks;
+#elif USE_NVSPEED
 /**
  * @anchor spec_b_gpu_temp_fd
  * @brief Cached nvspeed temperature fd; -1 means not yet opened.
@@ -157,6 +183,7 @@ typedef enum {
  */
 
 int b_gpu_temp_fd = -1;
+#endif
 
 /**
  * @anchor spec_b_gpu_cleanup
@@ -452,28 +479,54 @@ b_write_gpus(char *dst, unsigned int dst_size, const char *unused, unsigned shor
 
 /**
  * @anchor spec_b_write_gpu_temp
- * @brief Render GPU temperature via nvspeed file or NVML.
+ * @brief Render GPU temperature via the nvspeed counter or NVML.
  *
- * @pre `USE_CUDA`; either the nvspeed file or NVML is available.
+ * @pre `USE_CUDA`; either the nvspeed IPC source or NVML is available.
  * @param dst Output buffer.
- * @param dst_size Capacity forwarded to b_write_tempfd in the nvspeed branch.
- * @param temp_file nvspeed sensor path (ignored in the NVML branch).
+ * @param dst_size Capacity forwarded to b_write_tempfd in the legacy branch.
+ * @param temp_file nvspeed IPC path (ignored in the NVML branch).
  * @param interval Countdown forwarded to the selected renderer.
  * @return End pointer.
  * @post Temperature text or `?` in `dst`.
  *
  * @par Side Effects:
- *   Opens a sensor fd or issues NVML queries.
+ *   Opens a sensor fd, maps a binaryfs counter, or issues NVML queries.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note b_gpu_temp_fd caches the fd, so `temp_file` is ignored after the first successful
- *       open; missing sensors write `?` rather than aborting.
+ * @note With `USE_NVSPEED_BFS` the value is read non-blockingly with
+ *       bfs_read_weak; a missing counter writes `?` and retries next tick.
+ *       Otherwise b_gpu_temp_fd caches the fd, so `temp_file` is ignored
+ *       after the first successful open.
  */
 
 char *
 b_write_gpu_temp(char *dst, unsigned int dst_size, const char *temp_file, unsigned short *interval)
 {
-#if USE_NVSPEED
+#if USE_NVSPEED && USE_NVSPEED_BFS
+	int64_t value;
+	uint64_t seq;
+	if (unlikely(!b_gpu_temp_bfs_opened)) {
+		/* Single attempt; a bad path renders a placeholder and
+		 * retries on the next tick. */
+		if (unlikely(bfs_reader_open(&b_gpu_temp_bfs, temp_file) != 0))
+			return u_stpcpy_len(dst, S_LITERAL("?"));
+		b_gpu_temp_bfs_opened = 1;
+	}
+	if (unlikely(!bfs_read_weak_seq(&b_gpu_temp_bfs, &value, &seq)))
+		return u_stpcpy_len(dst, S_LITERAL("?"));
+	if (seq == b_gpu_temp_bfs_last_seq) {
+		if (++b_gpu_temp_bfs_stale_ticks >= USE_NVSPEED_BFS_STALE_TICKS)
+			return u_stpcpy_len(dst, S_LITERAL("?"));
+	} else {
+		b_gpu_temp_bfs_last_seq = seq;
+		b_gpu_temp_bfs_stale_ticks = 0;
+	}
+	if (unlikely(value < 0 || value > 999))
+		return u_stpcpy_len(dst, S_LITERAL("?"));
+	(void)dst_size;
+	(void)interval;
+	return u_utoa_le3_p((unsigned int)value, dst);
+#elif USE_NVSPEED
 	if (unlikely(b_gpu_temp_fd == -1)) {
 		/* Single attempt; missing sensor renders a placeholder and
 		 * retries the open on the next tick. */

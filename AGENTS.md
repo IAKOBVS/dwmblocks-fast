@@ -46,6 +46,14 @@ make clean
 - Signal handler uses `sigfillset(&sa.sa_mask)` (`g_sigaction`), blocking **all** signals during handler execution. No nesting. The handler sets a bit in `g_signal_mask` (bitmask); multiple pending signals are all processed rather than overwriting each other. `SA_RESTART` is set so interrupted syscalls are retried.
 - Sysfs temp paths: must start with `/sys/devices/platform`, not `/sys/class` (the `path_sysfs_resolve` rewriter depends on this pattern).
 
+- GPU temp from nvspeed uses `binaryfs` (`USE_NVSPEED_BFS`, default on;
+  `../binaryfs/binaryfs.h`): `b_write_gpu_temp` does a non-blocking
+  `bfs_read_weak_seq()` of an `int64_t` in whole °C and renders `?` when the
+  counter is unavailable or stale (unchanged seq for
+  `USE_NVSPEED_BFS_STALE_TICKS` renders = nvspeed dead/hung). Set
+  `USE_NVSPEED_BFS 0` for the legacy millidegree text file
+  (`/tmp/nvspeed/temp`); the block argument selects the path.
+
 ## Build quirks
 
 - GNU make required (uses `+=`, `$^`, grouped multi-target rules; not POSIX-make strict).

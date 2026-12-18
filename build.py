@@ -43,6 +43,7 @@ HEADERS: tuple[str, ...] = (
     "utils.h",
     "path.h",
     "dwmblocks-fast.h",
+    "lib/binaryfs.h",
 )
 CONFIG_FILES: tuple[str, ...] = ("config.h", "blocks.h", "config.mk")
 DISABLE_MACROS: Mapping[str, str] = {

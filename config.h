@@ -30,6 +30,13 @@
 /* Monitor Nvidia GPU, requires CUDA. Comment to disable. */
 #	define USE_CUDA 1
 #	define USE_NVSPEED 1
+/* Read GPU temperature from nvspeed through binaryfs (default) instead of
+ * the legacy millidegree text file. The block argument is the counter path,
+ * e.g. "/tmp/nvspeed/temp.bfs" (binaryfs) or "/tmp/nvspeed/temp" (text). */
+#	define USE_NVSPEED_BFS 1
+/* Renders without a new binaryfs seq (nvspeed heartbeat) before the GPU
+ * temperature is treated as stale. nvspeed bumps seq every INTERVAL. */
+#	define USE_NVSPEED_BFS_STALE_TICKS 3
 
 #	define USE_CFAN 0
 

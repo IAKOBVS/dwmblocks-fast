@@ -15,6 +15,7 @@
 #include "test-clock-mocks.h"
 #include "test-x11-mock.h"
 
+#include <errno.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -63,28 +64,59 @@ restore_default_handlers(void)
 
 /* spec_g_handler_sig integration: raised RT signals accumulate in the mask. */
 
+/* Wall-clock milliseconds (CLOCK_MONOTONIC), not CPU time.
+ * This helper times real child processes, so bypass the clock_gettime mock
+ * that the scheduler unit tests install (see test-clock-mocks.h). */
+#undef clock_gettime
+static __attribute__((unused)) long
+rl_now_ms(void)
+{
+	struct timespec ts = { 0 };
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+		return 0;
+	return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+#define clock_gettime test_clock_gettime
+
+/* Read one newline-terminated line with a wall-clock timeout.
+ * Reads a single byte at a time so any bytes after the newline stay
+ * unread in the descriptor for the next call.  Retries on EINTR. */
 static __attribute__((unused)) int
 read_line_timeout(int fd, char *buf, size_t cap, int timeout_ms)
 {
+	if (cap == 0)
+		return -1;
+	const long deadline = rl_now_ms() + (timeout_ms > 0 ? timeout_ms : 0);
 	size_t len = 0;
-	clock_t deadline = clock() + (clock_t)timeout_ms * CLOCKS_PER_SEC / 1000;
 	while (len + 1 < cap) {
-		int remaining = (int)((deadline - clock()) * 1000 / CLOCKS_PER_SEC);
+		long remaining = deadline - rl_now_ms();
 		if (remaining <= 0)
 			return -1;
 		struct pollfd pfd = { .fd = fd, .events = POLLIN, .revents = 0 };
-		int ready = poll(&pfd, 1, remaining);
-		if (ready <= 0)
+		int ready = poll(&pfd, 1, (int)remaining);
+		if (ready < 0) {
+			if (errno == EINTR)
+				continue;
 			return -1;
-		ssize_t n = read(fd, buf + len, cap - 1 - len);
-		if (n <= 0)
+		}
+		if (ready == 0)
 			return -1;
-		len += (size_t)n;
-		buf[len] = '\0';
-		for (size_t i = 0; i < len; ++i)
-			if (buf[i] == '\n')
-				return (int)len;
+		char c;
+		ssize_t n = read(fd, &c, 1);
+		if (n < 0) {
+			if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
+				continue;
+			return -1;
+		}
+		if (n == 0)
+			return -1;
+		buf[len++] = c;
+		if (c == '\n') {
+			buf[len] = '\0';
+			return (int)len;
+		}
 	}
+	buf[len] = '\0';
 	return -1;
 }
 
@@ -302,6 +334,10 @@ stress_run_forkkill(const char *label, int rounds, int multi)
 
 	if (WIFSIGNALED(stress_wstatus) && WTERMSIG(stress_wstatus) != SIGTERM) {
 		printf("FAIL (child killed by signal %d)\n", WTERMSIG(stress_wstatus));
+		return 1;
+	}
+	if (WIFEXITED(stress_wstatus) && WEXITSTATUS(stress_wstatus) != 0) {
+		printf("FAIL (child exited %d)\n", WEXITSTATUS(stress_wstatus));
 		return 1;
 	}
 	printf("PASS (sent %d signals)\n", total_sent);

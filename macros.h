@@ -384,7 +384,7 @@
  * @par Threading and Reentrancy:
  *   Immutable compile-time configuration.
  * @note These gates drive the conditional compilation paths documented in b_write_mic_exists,
- *       b_read_cpu_usage_power, b_write_cpu_temp, b_write_gpu_temp, b_proc_name_match, b_proc_exist, b_write_shell, b_write_webcam_on and b_audio_alsa_speaker, b_audio_alsa_mic, fd_cpu_usage, fd_cpu_usage_power, fd_cpu_temp, last, last_energy, energy_max_range, last_clock, b_statvfs, b_mountpoint, b_statvfs_time, b_mountpoint_root_fd, b_mountpoint_home_fd, b_gpu, b_gpu_temp_fd, b_obs_recording_pid, b_obs_open_pid, fd_ram, b_meminfo, b_meminfo_time, b_meminfo_sz, utc_off, g_tm.
+ *       b_read_cpu_usage_power, b_write_cpu_temp, b_write_gpu_temp, b_proc_name_match, b_proc_exist, b_write_shell, b_write_webcam_on and b_audio_alsa_speaker, b_audio_alsa_mic, fd_cpu_usage, fd_cpu_usage_power, fd_cpu_temp, last, last_energy, energy_max_range, last_clock, b_statvfs, b_mountpoint, b_statvfs_time, b_mountpoint_root_fd, b_mountpoint_home_fd, b_gpu, b_gpu_temp_bfs, b_gpu_temp_fd, b_obs_recording_pid, b_obs_open_pid, fd_ram, b_meminfo, b_meminfo_time, b_meminfo_sz, utc_off, g_tm.
  */
 
 #	if (defined __GLIBC__ && (__GLIBC__ < 2 || __GLIBC__ == 2 && __GLIBC_MINOR__ <= 19) && defined _BSD_SOURCE || defined _SVID_SOURCE) \

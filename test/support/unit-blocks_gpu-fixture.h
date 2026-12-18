@@ -24,6 +24,11 @@
 #include <unistd.h>
 
 #include "/opt/cuda/include/nvml.h"
+#include "binaryfs.h"
+
+#define TEST_GPU_BFS_PATH "/tmp/opencode/dwmblocks-gpu-temp.bfs"
+
+static int (*const test_gpu_real_open)(const char *, int, ...) = open;
 
 #define open test_gpu_open
 #define pread test_gpu_pread
@@ -48,14 +53,16 @@ test_gpu_open(const char *path, int flags, ...)
 {
 	va_list ap;
 	va_start(ap, flags);
+	mode_t mode = (flags & O_CREAT) ? va_arg(ap, mode_t) : 0;
 	va_end(ap);
-	(void)path;
-	(void)flags;
 	++test_gpu_open_count;
 	if (test_gpu_open_fail) {
 		errno = EACCES;
 		return -1;
 	}
+	/* binaryfs needs a real descriptor for its counter file. */
+	if (!strcmp(path, TEST_GPU_BFS_PATH))
+		return test_gpu_real_open(path, flags, mode);
 	return 88;
 }
 
@@ -170,9 +177,31 @@ gpu_reset(void)
 	b_gpu.ret = NVML_SUCCESS;
 	b_gpu.deviceCount = 0;
 	b_gpu.init = 0;
+#if USE_NVSPEED && USE_NVSPEED_BFS
+	bfs_reader_close(&b_gpu_temp_bfs);
+	b_gpu_temp_bfs_opened = 0;
+	b_gpu_temp_bfs_last_seq = 0;
+	b_gpu_temp_bfs_stale_ticks = 0;
+	(void)unlink(TEST_GPU_BFS_PATH);
+#else
 	b_gpu_temp_fd = -1;
+#endif
 	errno = 0;
 }
+
+#if USE_NVSPEED && USE_NVSPEED_BFS
+static __attribute__((unused)) void
+test_gpu_bfs_set(int64_t value)
+{
+	bfs_writer_ty writer = {0};
+	int rc = bfs_writer_open(&writer, TEST_GPU_BFS_PATH);
+	if (rc == 0)
+		rc = bfs_write(&writer, value);
+	if (rc != 0)
+		fprintf(stderr, "gpu bfs fixture write failed: %d\n", rc);
+	bfs_writer_close(&writer);
+}
+#endif
 
 /* spec_b_gpu_init P/N: handle cache and fatal init error via child. */
 

@@ -21,6 +21,24 @@ static void case_test_mainloop_test_scheduler_test_mainloop(void){
 	TEST_CHECK_EQ(test_x11_change_count, 1, "signal-driven status published");
 
 	engine_init();
+	for (unsigned int i = 0; i < LEN(g_blocks); ++i)
+		B_SIGNAL(i) = 0;
+	B_SIGNAL(0) = 1;
+	B_SIGNAL(1) = 3;
+	memset(test_engine_writers, 0, sizeof(test_engine_writers));
+	g_signal_mask = (sig_atomic_t)((1u << 1) | (1u << 3) | (1u << 5));
+	TEST_CHECK_EQ(g_status_mainloop(), 0, "multi-bit signal pass completes");
+	TEST_CHECK_EQ(g_signal_mask, 0, "multi-bit mask cleared");
+	TEST_CHECK_EQ(test_engine_writers[writer_idx_for_func(B_FUNC(0))].calls, 1,
+	              "signal 1 rendered its block");
+	TEST_CHECK_EQ(test_engine_writers[writer_idx_for_func(B_FUNC(1))].calls, 1,
+	              "signal 3 rendered its block");
+	unsigned int unmatched_calls = 0;
+	for (unsigned int i = 2; i < LEN(g_blocks); ++i)
+		unmatched_calls += (unsigned int)test_engine_writers[writer_idx_for_func(B_FUNC(i))].calls;
+	TEST_CHECK_EQ(unmatched_calls, 0, "unmatched blocks stay idle");
+
+	engine_init();
 	B_SLEEP(0) = 99;
 	g_signal_mask = (sig_atomic_t)~(sig_atomic_t)0;
 	g_restart = 1;

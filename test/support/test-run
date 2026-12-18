@@ -44,7 +44,10 @@ fi
 
 if [ "$ok" -eq 1 ] && [ "$ret" -eq 0 ]; then
 	echo "PASS: $name"
-else
-	echo "FAIL: $name"
+	exit 0
 fi
-exit "$ret"
+echo "FAIL: $name"
+if [ "$ret" -ne 0 ]; then
+	exit "$ret"
+fi
+exit 1

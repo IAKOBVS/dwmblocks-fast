@@ -124,7 +124,7 @@ static ATTR_MAYBE_UNUSED g_block_ty g_blocks[] = {
 /* GPU temp, usage */
 #	if defined USE_CUDA
 	/* format: [temp] [usage] [vram] */
-	{ .func = b_write_gpu_temp,            .arg = "/tmp/nvspeed/temp", .pad_left = "🚀 ",       .pad_right = "° | ", .interval = 2,    .signal = 0          },
+	{ .func = b_write_gpu_temp,            .arg = "/tmp/nvspeed/temp.bfs", .pad_left = "🚀 ",   .pad_right = "° | ", .interval = 2,    .signal = 0          },
 /* { .func = b_write_gpu_usage,           .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          }, */
 /* { .func = b_write_gpu_usage_vram,      .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          }, */
 /* { .func = b_write_gpu_usage_power,     .arg = NULL,          .pad_left = "",          .pad_right = "W | ", .interval = 2,    .signal = 0          }, */
