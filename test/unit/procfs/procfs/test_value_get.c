@@ -40,4 +40,17 @@ static void case_test_value_get_test_procfs_test_value_get(void){
 	                                  S_LEN("K: 18446744073709551615\n"),
 	                                  S_LITERAL("K"), ':', ' '),
 	              -1, "full-width value parsed (int view)");
+
+	TEST_CHECK(value_get("ab", 2, S_LITERAL("abc"), ':') == NULL,
+	           "buffer shorter than key leaves the loop unentered");
+	TEST_CHECK(value_get("Key; 1\n", S_LEN("Key; 1\n"),
+	                     S_LITERAL("Key"), ':') == NULL,
+	           "key match with wrong delimiter is rejected");
+	char *empty_tail = b_proc_value_get("Key:", S_LEN("Key:"),
+	                                   S_LITERAL("Key"), ':');
+	TEST_CHECK(empty_tail != NULL && *empty_tail == '\0',
+	           "key at end leaves no space run to skip");
+	TEST_CHECK_EQ(b_proc_value_getull("K: ", S_LEN("K: "),
+	                                  S_LITERAL("K"), ':', ' '),
+	              0ULL, "single space run leaves nothing to skip");
 }

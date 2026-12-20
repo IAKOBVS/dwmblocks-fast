@@ -27,4 +27,13 @@ static void case_test_file_reads_test_procfs_test_file_reads(void){
 	TEST_CHECK_STR(buf, "abc", "truncated content");
 	TEST_CHECK_EQ(b_proc_read_file(buf, sizeof(buf), fixture("missing")),
 	              (unsigned int)-1, "missing file returns -1");
+
+	TEST_CHECK_EQ(b_proc_read_file(buf, 0, fixture("full.txt")),
+	              (unsigned int)-1, "zero-size read_file returns -1");
+	TEST_CHECK_EQ(b_proc_read_file(buf, sizeof(buf), testdir),
+	              (unsigned int)-1, "read error returns -1");
+	test_fs_close_fail = 1;
+	TEST_CHECK_EQ(b_proc_read_file(buf, sizeof(buf), fixture("full.txt")),
+	              (unsigned int)-1, "close failure returns -1");
+	test_fs_close_fail = 0;
 }

@@ -14,6 +14,12 @@ static void case_test_mainloop_test_scheduler_test_mainloop(void){
 	TEST_CHECK_EQ(g_status_changed_len, 0, "length-change count cleared after publish");
 	TEST_CHECK(g_sched_ns == g_next_deadline(), "deadline recomputed after pass");
 
+	for (unsigned int i = 0; i < LEN(g_blocks); ++i)
+		B_SLEEP(i) = 0;
+	snprintf(test_engine_writers[0].text, sizeof(test_engine_writers[0].text), "X%u", 0u);
+	TEST_CHECK_EQ(g_status_mainloop(), 0,
+	              "same-length changed content takes the compare path");
+
 	engine_init();
 	g_signal_mask = (sig_atomic_t)(1u << 1);
 	TEST_CHECK_EQ(g_status_mainloop(), 0, "signal pass completes");
@@ -56,5 +62,43 @@ static void case_test_mainloop_test_scheduler_test_mainloop(void){
 	engine_init();
 	unsigned int fail_idx = writer_idx_for_func(B_FUNC(0));
 	test_engine_writers[fail_idx].return_null = 1;
+	errno = EIO;
 	TEST_CHECK_EQ(g_status_mainloop(), -1, "tick renderer failure propagates");
+
+	engine_init();
+	fail_idx = writer_idx_for_func(B_FUNC(0));
+	test_engine_writers[fail_idx].return_null = 1;
+	errno = 0;
+	TEST_CHECK_EQ(g_status_mainloop(), -1,
+	              "tick renderer failure without errno propagates");
+
+	engine_init();
+	unsigned int sig_fail_idx = writer_idx_for_func(B_FUNC(0));
+	test_engine_writers[sig_fail_idx].return_null = 1;
+	B_SIGNAL(0) = 1;
+	g_signal_mask = (sig_atomic_t)(1u << 1);
+	errno = EIO;
+	TEST_CHECK_EQ(g_status_mainloop(), -1, "signal renderer failure propagates");
+
+	engine_init();
+	sig_fail_idx = writer_idx_for_func(B_FUNC(0));
+	test_engine_writers[sig_fail_idx].return_null = 1;
+	B_SIGNAL(0) = 1;
+	g_signal_mask = (sig_atomic_t)(1u << 1);
+	errno = 0;
+	TEST_CHECK_EQ(g_status_mainloop(), -1,
+	              "signal renderer failure without errno propagates");
+
+	engine_init();
+	g_write_dst = G_WRITE_STDOUT;
+	test_sched_write_fail = 1;
+	TEST_CHECK_EQ(g_status_mainloop(), -1, "status write failure propagates");
+
+	engine_init();
+	g_write_dst = G_WRITE_STDOUT;
+	test_sched_write_fail = 1;
+	test_sched_write_silent = 1;
+	errno = 0;
+	TEST_CHECK_EQ(g_status_mainloop(), -1,
+	              "status write failure without errno propagates");
 }

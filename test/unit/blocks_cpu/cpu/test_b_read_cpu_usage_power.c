@@ -32,10 +32,40 @@ static void case_test_b_read_cpu_usage_power_test_blocks_cpu_test_b_read_cpu_usa
 	TEST_CHECK_EQ(b_read_cpu_usage_power(), -1, "energy read failure returns -1");
 
 	cpu_reset();
+	test_cpu_pread_fail_fd = 11;
+	test_cpu_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), -1,
+	              "energy read failure without errno returns -1");
+
+	cpu_reset();
 	test_cpu_clock_fail = 1;
 	TEST_CHECK_EQ(b_read_cpu_usage_power(), -1, "clock failure returns -1");
 
 	cpu_reset();
+	test_cpu_clock_fail = 1;
+	test_cpu_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), -1,
+	              "clock failure without errno returns -1");
+
+	cpu_reset();
 	test_cpu_close_fail = 1;
 	TEST_CHECK_EQ(b_read_cpu_usage_power(), -1, "range close failure returns -1");
+
+	cpu_reset();
+	test_cpu_close_fail = 1;
+	test_cpu_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), -1,
+	              "range close failure without errno returns -1");
+
+	cpu_reset();
+	test_cpu_pread_fail_fd = 12;
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), 0, "range read failure degrades to zero");
+	TEST_CHECK_EQ(fd_cpu_usage_power, -2, "range read failure marks unavailable");
+
+	cpu_reset();
+	test_cpu_clock.tv_sec = 1;
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), 1, "first sample establishes baseline");
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), 0, "same-tick sample avoids division by zero");
+	test_cpu_clock.tv_sec = 0;
+	TEST_CHECK_EQ(b_read_cpu_usage_power(), 0, "backwards clock avoids division by zero");
 }

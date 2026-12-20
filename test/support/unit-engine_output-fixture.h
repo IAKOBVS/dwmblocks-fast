@@ -13,6 +13,7 @@
  */
 
 #define NDEBUG 1
+#define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
 #include "test-x11-mock.h"

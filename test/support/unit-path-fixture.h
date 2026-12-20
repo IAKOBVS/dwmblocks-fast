@@ -20,10 +20,34 @@ static __attribute__((unused)) int test_path_glob_ret;
 static __attribute__((unused)) char test_path_glob_pattern[8192];
 static __attribute__((unused)) int test_path_glob_count;
 static __attribute__((unused)) int test_path_globfree_count;
+static __attribute__((unused)) int test_path_regcomp_fail;
+static __attribute__((unused)) int test_path_malloc_fail;
+static int (*const test_path_real_regcomp)(regex_t *, const char *, int) = regcomp;
+static void *(*const test_path_real_malloc)(size_t) = malloc;
 
 #define access test_path_access
 #define glob test_path_glob
 #define globfree test_path_globfree
+#define regcomp test_path_regcomp
+#define malloc test_path_malloc
+
+int
+test_path_regcomp(regex_t *regex, const char *pattern, int flags)
+{
+	if (test_path_regcomp_fail) {
+		errno = ENOMEM;
+		return -1;
+	}
+	return test_path_real_regcomp(regex, pattern, flags);
+}
+
+void *
+test_path_malloc(size_t size)
+{
+	if (test_path_malloc_fail)
+		return NULL;
+	return test_path_real_malloc(size);
+}
 
 int
 test_path_access(const char *path, int mode)
@@ -71,6 +95,8 @@ reset(void)
 	test_path_glob_pattern[0] = '\0';
 	test_path_glob_count = 0;
 	test_path_globfree_count = 0;
+	test_path_regcomp_fail = 0;
+	test_path_malloc_fail = 0;
 	errno = 0;
 }
 

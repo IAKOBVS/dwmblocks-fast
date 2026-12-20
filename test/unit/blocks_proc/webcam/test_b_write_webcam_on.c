@@ -20,4 +20,10 @@ static void case_test_b_write_webcam_on_test_blocks_proc_test_b_write_webcam_on(
 	test_fs_open_fail_errno = EACCES;
 	TEST_CHECK(b_write_webcam_on(dst, sizeof(dst), NULL, &interval) == NULL,
 	           "read failure returns NULL via DIE");
+
+	proc_reset();
+	test_fs_open_fail_errno = EACCES;
+	test_fs_silent_fail = 1;
+	TEST_CHECK(b_write_webcam_on(dst, sizeof(dst), NULL, &interval) == NULL,
+	           "read failure without errno returns NULL via DIE");
 }

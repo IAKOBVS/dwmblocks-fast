@@ -31,6 +31,28 @@ static void case_test_proc_exist_test_procfs_test_proc_exist(void){
 	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), (unsigned int)-1,
 	              "readdir EBADF returns -1");
 	test_fs_readdir_fail_errno = 0;
+
+	test_fs_open_from = "/proc/17/comm";
+#ifndef HAVE_PROCFS_PID_COMM
+	test_fs_open_from = "/proc/17/status";
+#endif
+	test_fs_open_fail_errno = ENOMEM;
+	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), (unsigned int)-1,
+	              "unreadable pid file aborts the scan");
+	test_fs_open_fail_errno = 0;
+
+	test_fs_dir_entries[0] = "self";
+	test_fs_dir_entries[1] = NULL;
+	test_fs_closedir_fail = 1;
+	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), (unsigned int)-1,
+	              "closedir failure returns -1");
+	test_fs_closedir_fail = 0;
+
+	test_fs_dir_entries[0] = ".";
+	test_fs_dir_entries[1] = "..";
+	test_fs_dir_entries[2] = NULL;
+	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), 0,
+	              "dot entries are skipped");
 	test_fs_open_from = NULL;
 	test_fs_open_to = NULL;
 }

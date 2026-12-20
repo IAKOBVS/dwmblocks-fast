@@ -21,11 +21,17 @@ static void case_test_b_init_test_scheduler_test_b_init(void){
 
 	test_engine_reset();
 	g_blocks[0].func = NULL;
+	errno = EIO;
 	TEST_CHECK_EQ(b_init(), -1, "NULL renderer rejected");
+	errno = 0;
+	TEST_CHECK_EQ(b_init(), -1, "NULL renderer rejected without errno");
 
 	test_engine_reset();
 	test_set_block_signal(0, G_SIGNAL_MAX + 1);
+	errno = EIO;
 	TEST_CHECK_EQ(b_init(), -1, "out-of-range signal rejected");
+	errno = 0;
+	TEST_CHECK_EQ(b_init(), -1, "out-of-range signal rejected without errno");
 
 	test_engine_reset();
 	static char pad_long[34];
@@ -33,5 +39,8 @@ static void case_test_b_init_test_scheduler_test_b_init(void){
 	pad_long[33] = '\0';
 	g_blocks[0].pad_left = pad_long;
 	g_blocks[0].pad_right = "";
+	errno = EIO;
 	TEST_CHECK_EQ(b_init(), -1, "pad sum above 32 rejected");
+	errno = 0;
+	TEST_CHECK_EQ(b_init(), -1, "pad sum above 32 rejected without errno");
 }

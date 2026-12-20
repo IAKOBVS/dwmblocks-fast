@@ -11,12 +11,17 @@ static void case_test_b_gpu_init_test_blocks_gpu_test_b_gpu_init(void){
 
 	gpu_reset();
 	test_gpu_nvml_init_ret = NVML_ERROR_NO_PERMISSION;
-	pid_t pid = fork();
-	if (pid == 0) {
-		b_gpu_init();
-		_exit(0);
-	}
-	int status;
-	waitpid(pid, &status, 0);
-	TEST_CHECK(WIFSIGNALED(status), "NVML init failure aborts in child");
+	gpu_expect_abort(b_gpu_init);
+
+	gpu_reset();
+	test_gpu_count_ret = NVML_ERROR_UNKNOWN;
+	gpu_expect_abort(b_gpu_init);
+
+	gpu_reset();
+	test_gpu_calloc_fail = 1;
+	gpu_expect_abort(b_gpu_init);
+
+	gpu_reset();
+	test_gpu_handle_fail_index = 1;
+	gpu_expect_abort(b_gpu_init);
 }

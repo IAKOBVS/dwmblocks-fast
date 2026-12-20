@@ -40,4 +40,22 @@ static void case_test_audio_writers_test_blocks_audio_test_audio_writers(void){
 	(void)b_write_mic_vol(dst, sizeof(dst), NULL, &interval);
 	TEST_CHECK_STR(dst, "", "mic init failure leaves empty");
 	TEST_CHECK_EQ(interval, 4, "mic retry interval");
+
+	audio_reset();
+	test_alsa_has_mute = 0;
+	test_alsa_min = 50;
+	test_alsa_max = 100;
+	test_alsa_curr = 0;
+	interval = 0;
+	(void)b_write_speaker_vol(dst, sizeof(dst), NULL, &interval);
+	TEST_CHECK_EQ(interval, 60, "negative speaker volume sets retry");
+
+	audio_reset();
+	test_alsa_has_mute = 0;
+	test_alsa_min = 50;
+	test_alsa_max = 100;
+	test_alsa_curr = 0;
+	interval = 0;
+	(void)b_write_mic_vol(dst, sizeof(dst), NULL, &interval);
+	TEST_CHECK_EQ(interval, 4, "negative mic volume sets retry");
 }

@@ -96,6 +96,7 @@ proc_write_modules(const char *content)
 static __attribute__((unused)) void
 proc_reset(void)
 {
+	test_fs_silent_fail = 0;
 	proc_write_modules("nvidia 123456 0 - Live 0x0\n");
 	test_fs_open_from = "/proc/modules";
 	test_fs_open_to = proc_fixture_path;

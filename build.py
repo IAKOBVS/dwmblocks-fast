@@ -77,6 +77,17 @@ SPEC_SKIP_DIRS: frozenset[str] = frozenset(
 TEST_INCLUDE_FLAGS: str = "-I . -I test/include"
 TEST_BUILD_DIR: str = "test/build"
 GENERATED_DIR: str = "test/build/generated"
+COVERAGE_BUILD_DIR: str = "test/build/coverage"
+COVERAGE_CFLAGS: str = "-O0 -g --coverage -DCOVERAGE=1 -ffunction-sections -fdata-sections"
+COVERAGE_LDFLAGS_EXTRA: str = "-Wl,--gc-sections"
+COVERAGE_FILTERS: tuple[str, ...] = (
+    r"dwmblocks-fast\.c$",
+    r"dwmblocks-fast\.h$",
+    r"blocks/",
+    r"lib/",
+    r"[^/]+\.h$",
+)
+COVERAGE_EXCLUDES: tuple[str, ...] = ("test/",)
 # Explicit exemptions: each entry names a contract with no directly testable
 # runtime unit. Reasons are printed by `spec-check --list-exemptions`.
 SPEC_EXEMPTIONS: Mapping[str, str] = {
@@ -241,6 +252,7 @@ def _command_names() -> tuple[str, ...]:
         "test-all",
         "bench-blocks",
         "typecheck",
+        "coverage",
     )
 
 
@@ -706,7 +718,9 @@ def _write_compdb(ctx: CommandContext) -> None:
         capture_output=True,
         text=True,
     )
-    (ctx.root / "compile_commands.json").write_text(result.stdout, encoding="utf-8")
+    path = ctx.root / "compile_commands.json"
+    if not path.exists() or path.read_text(encoding="utf-8") != result.stdout:
+        path.write_text(result.stdout, encoding="utf-8")
 
 
 def _write_ninja(ctx: CommandContext) -> ResolvedConfig:
@@ -1131,6 +1145,105 @@ def _cmd_test_all(ctx: CommandContext, options: NoOptions) -> int:
     return 0
 
 
+def _coverage_obj(source: str) -> str:
+    return f"{COVERAGE_BUILD_DIR}/{_obj_path(source)}"
+
+
+def _coverage_ninja_lines(config: ResolvedConfig) -> list[str]:
+    header_deps = " ".join(HEADERS)
+    # LTO is dropped for coverage, so its link flag must go too; it also lets
+    # the linker resolve block globals the same way the LTO build does.
+    link_flags = " ".join(
+        part for part in config.ldflags.split() if not part.startswith("-flto")
+    )
+    lines = [
+        "ninja_required_version = 1.11",
+        f"cc = {shlex.quote(config.cc)}",
+        f"cppflags = {config.cppflags}",
+        f"covflags = {COVERAGE_CFLAGS}",
+        f"testincludeflags = {TEST_INCLUDE_FLAGS}",
+        f"ldflags = {link_flags}",
+        f"covldflags = {COVERAGE_LDFLAGS_EXTRA}",
+        "",
+        "rule cc_cov",
+        "  command = $cc $covflags $cppflags $testincludeflags -MMD -MP -MT $out -MF $out.d -c $src -o $out",
+        "  depfile = $out.d",
+        "  deps = gcc",
+        "  description = COV-CC $out",
+        "",
+        "rule link_cov",
+        "  command = $cc $covflags $in -o $out $ldflags $covldflags",
+        "  description = COV-LINK $out",
+        "",
+    ]
+    for source in (*BLOCK_SOURCES, *REQ_SOURCES):
+        obj = _coverage_obj(source)
+        lines.extend(
+            [f"build {obj}: cc_cov {source} {header_deps}", f"  src = {source}"]
+        )
+    binaries: list[str] = []
+    for spec in config.tests:
+        if not spec.name.startswith("unit-"):
+            continue
+        obj = f"{COVERAGE_BUILD_DIR}/{spec.name}.o"
+        binary = f"{COVERAGE_BUILD_DIR}/{spec.name}-bin"
+        binaries.append(binary)
+        lines.extend(
+            [f"build {obj}: cc_cov {spec.source} {header_deps}", f"  src = {spec.source}"]
+        )
+        link_inputs = " ".join(
+            [obj, *(f"{COVERAGE_BUILD_DIR}/{path}" for path in spec.link_inputs)]
+        )
+        lines.append(f"build {binary}: link_cov {link_inputs} | {header_deps}")
+        if spec.ldflags:
+            lines.append(f"  ldflags = {spec.ldflags}")
+    lines.append("build coverage: phony " + " ".join(binaries))
+    return lines
+
+
+def _cmd_coverage(ctx: CommandContext, options: NoOptions) -> int:
+    _validate_config(ctx)
+    gcovr = shutil.which("gcovr")
+    if gcovr is None:
+        raise BuildError("gcovr not found; install gcovr to report coverage")
+    config = _resolved_config(ctx)
+    coverage_dir = ctx.root / COVERAGE_BUILD_DIR
+    _remove_paths((coverage_dir,))
+    coverage_dir.mkdir(parents=True, exist_ok=True)
+    ninja_file = coverage_dir / "build.ninja"
+    ninja_file.write_text(
+        "\n".join(_coverage_ninja_lines(config)) + "\n", encoding="utf-8"
+    )
+    ret = _run(
+        ctx,
+        (
+            "ninja",
+            "-v",
+            "-f",
+            ninja_file.relative_to(ctx.root).as_posix(),
+            "coverage",
+        ),
+    )
+    if ret != 0:
+        return ret
+    for spec in config.tests:
+        if not spec.name.startswith("unit-"):
+            continue
+        ret = _run(ctx, (f"./{COVERAGE_BUILD_DIR}/{spec.name}-bin",))
+        if ret != 0:
+            print(f"FAIL: {spec.name}")
+            return ret
+    gcovr = shutil.which("gcovr")
+    if gcovr is None:
+        raise BuildError("gcovr not found; install gcovr to report coverage")
+    args: list[str] = [gcovr, "--root", ".", "--txt", "--txt-summary"]
+    for pattern in COVERAGE_FILTERS:
+        args.extend(("--filter", pattern))
+    for pattern in COVERAGE_EXCLUDES:
+        args.extend(("--exclude", pattern))
+    return _run(ctx, tuple(args))
+
+
 def _cmd_bench(ctx: CommandContext, options: BenchOptions) -> int:
     _write_ninja(ctx)
     bench_bin = f"{TEST_BUILD_DIR}/bench-blocks-bin"
@@ -1220,6 +1333,7 @@ def _handlers() -> Mapping[str, Callable[[CommandContext, object], int]]:
         "test-all": _run_no_options(_cmd_test_all),
         "bench-blocks": _run_bench,
         "typecheck": _run_no_options(_cmd_typecheck),
+        "coverage": _run_no_options(_cmd_coverage),
     }
 
 

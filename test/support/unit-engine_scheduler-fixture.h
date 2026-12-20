@@ -25,6 +25,23 @@
 #include "test-clock-mocks.h"
 #include "test-x11-mock.h"
 
+static __attribute__((unused)) int test_sched_write_fail;
+static __attribute__((unused)) int test_sched_write_silent;
+static ssize_t (*const test_sched_real_write)(int, const void *, size_t) = write;
+
+#define write test_sched_write
+
+static ssize_t
+test_sched_write(int fd, const void *buf, size_t count)
+{
+	if (test_sched_write_fail) {
+		if (!test_sched_write_silent)
+			errno = ENOSPC;
+		return -1;
+	}
+	return test_sched_real_write(fd, buf, count);
+}
+
 #define main production_main
 #include "dwmblocks-fast.c"
 #undef main
@@ -64,6 +81,8 @@ engine_init(void)
 	test_engine_reset();
 	g_getcmds_init();
 	g_write_dst = G_WRITE_STATUSBAR;
+	test_sched_write_fail = 0;
+	test_sched_write_silent = 0;
 	x11_reset();
 	clock_reset(0);
 }

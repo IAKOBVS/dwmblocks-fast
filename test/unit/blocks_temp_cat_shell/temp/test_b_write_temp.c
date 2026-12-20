@@ -30,6 +30,12 @@ static void case_test_b_write_temp_test_blocks_temp_cat_shell_test_b_write_temp(
 	TEST_CHECK_STR(dst, "?", "short read placeholder");
 
 	tcs_reset();
+	test_tcs_file_text = "4500";
+	end = b_write_temp(dst, sizeof(dst), "/sys/temp", &interval);
+	TEST_CHECK_STR(dst, "4", "missing newline keeps last millidegree digit");
+	TEST_CHECK(end == dst + 1, "no-newline end pointer");
+
+	tcs_reset();
 	test_tcs_file_text = "000\n";
 	end = b_write_temp(dst, sizeof(dst), "/sys/temp", &interval);
 	TEST_CHECK_STR(dst, "", "zero millidegrees yields empty digits");

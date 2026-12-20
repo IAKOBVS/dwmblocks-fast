@@ -14,13 +14,19 @@ static void case_test_g_sigaction_test_signals_test_g_sigaction(void){
 	TEST_CHECK(memcmp(&test_sig_action_masks[0], &full, sizeof(full)) == 0,
 	           "all signals blocked during handler");
 
-	signal_reset();
-	test_sig_fail_fill = 1;
-	TEST_CHECK_EQ(g_sigaction(SIGTERM, g_handler_term), -1,
-	              "sigfillset failure returns -1 via DIE");
+	for (int pass = 0; pass < 2; ++pass) {
+		signal_reset();
+		test_sig_silent_fail = pass;
+		test_sig_fail_fill = 1;
+		TEST_CHECK_EQ(g_sigaction(SIGTERM, g_handler_term), -1,
+		              "sigfillset failure returns -1 via DIE");
+	}
 
-	signal_reset();
-	test_sig_fail_action = SIGINT;
-	TEST_CHECK_EQ(g_sigaction(SIGINT, g_handler_restart), -1,
-	              "sigaction failure returns -1 via DIE");
+	for (int pass = 0; pass < 2; ++pass) {
+		signal_reset();
+		test_sig_silent_fail = pass;
+		test_sig_fail_action = SIGINT;
+		TEST_CHECK_EQ(g_sigaction(SIGINT, g_handler_restart), -1,
+		              "sigaction failure returns -1 via DIE");
+	}
 }

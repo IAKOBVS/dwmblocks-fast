@@ -58,7 +58,7 @@ test_time_gmtime_r(const time_t *t, struct tm *result)
 	return result;
 }
 
-#define main time_block_main
+#define main production_main
 #include "blocks/time.c"
 #undef main
 

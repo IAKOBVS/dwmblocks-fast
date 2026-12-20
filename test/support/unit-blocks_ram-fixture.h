@@ -18,8 +18,25 @@
 
 unsigned int g_time;
 
+static ssize_t (*const test_ram_real_pread)(int, void *, size_t, off_t) = pread;
+static int test_ram_pread_fail;
+static int test_ram_pread_silent;
+
+#define pread test_ram_pread
+static ssize_t
+test_ram_pread(int fd, void *buf, size_t n, off_t off)
+{
+	if (test_ram_pread_fail) {
+		if (!test_ram_pread_silent)
+			errno = EIO;
+		return -1;
+	}
+	return test_ram_real_pread(fd, buf, n, off);
+}
+
 #include "blocks/procfs.c"
 #include "blocks/ram.c"
+#undef pread
 
 static __attribute__((unused)) char ram_fixture_path[] = "/tmp/dwmblocks-ram-XXXXXX";
 static __attribute__((unused)) int ram_fixture_created;
@@ -53,6 +70,9 @@ ram_write_fixture(const char *content)
 static __attribute__((unused)) void
 ram_reset(const char *content)
 {
+	test_fs_silent_fail = 0;
+	test_ram_pread_fail = 0;
+	test_ram_pread_silent = 0;
 	ram_write_fixture(content);
 	memset(b_meminfo, 0, sizeof(b_meminfo));
 	fd_ram = -1;

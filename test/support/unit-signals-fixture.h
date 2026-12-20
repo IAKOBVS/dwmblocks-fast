@@ -12,23 +12,40 @@
  */
 
 #define NDEBUG 1
+#define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
 #include "test-x11-mock.h"
 
 #include <errno.h>
 #include <signal.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #define MAX_SIGNAL_CALLS 256
 
+static void (*const test_sig_real_exit)(int) = _Exit;
+
+#define _Exit test_sig_exit
+
+static void
+test_sig_exit(int status)
+{
+	test_gcov_dump();
+	test_sig_real_exit(status);
+}
+
 static __attribute__((unused)) int test_sig_fail_empty;
+static __attribute__((unused)) int test_sig_fail_empty_at;
 static __attribute__((unused)) int test_sig_fail_fill;
 static __attribute__((unused)) int test_sig_fail_add;
+static __attribute__((unused)) int test_sig_fail_add_at;
 static __attribute__((unused)) int test_sig_fail_action;
+static __attribute__((unused)) void (*test_sig_fail_action_handler)(int);
 static __attribute__((unused)) int test_sig_fail_procmask;
+static __attribute__((unused)) int test_sig_silent_fail;
 static __attribute__((unused)) int test_sig_empty_calls;
 static __attribute__((unused)) int test_sig_fill_calls;
 static __attribute__((unused)) int test_sig_add_calls;
@@ -52,8 +69,9 @@ int
 test_sigemptyset(sigset_t *set)
 {
 	++test_sig_empty_calls;
-	if (test_sig_fail_empty) {
-		errno = EINVAL;
+	if (test_sig_fail_empty || test_sig_empty_calls == test_sig_fail_empty_at) {
+		if (!test_sig_silent_fail)
+			errno = EINVAL;
 		return -1;
 	}
 	memset(set, 0, sizeof(*set));
@@ -65,7 +83,8 @@ test_sigfillset(sigset_t *set)
 {
 	++test_sig_fill_calls;
 	if (test_sig_fail_fill) {
-		errno = EINVAL;
+		if (!test_sig_silent_fail)
+			errno = EINVAL;
 		return -1;
 	}
 	memset(set, 0xff, sizeof(*set));
@@ -76,8 +95,10 @@ int
 test_sigaddset(sigset_t *set, int sig)
 {
 	++test_sig_add_calls;
-	if (test_sig_fail_add || test_sig_add_calls == test_sig_fail_add) {
-		errno = EINVAL;
+	if (test_sig_fail_add || test_sig_add_calls == test_sig_fail_add ||
+	    test_sig_add_calls == test_sig_fail_add_at) {
+		if (!test_sig_silent_fail)
+			errno = EINVAL;
 		return -1;
 	}
 	if (test_sig_add_calls < MAX_SIGNAL_CALLS)
@@ -92,8 +113,11 @@ test_sigaction(int sig, const struct sigaction *act, struct sigaction *old)
 {
 	(void)old;
 	++test_sig_action_calls;
-	if (test_sig_fail_action == sig) {
-		errno = EINVAL;
+	if (test_sig_fail_action == sig &&
+	    (test_sig_fail_action_handler == NULL ||
+	     test_sig_fail_action_handler == act->sa_handler)) {
+		if (!test_sig_silent_fail)
+			errno = EINVAL;
 		return -1;
 	}
 	if (test_sig_action_calls <= MAX_SIGNAL_CALLS) {
@@ -112,7 +136,8 @@ test_sigprocmask(int how, const sigset_t *set, sigset_t *old)
 	++test_sig_procmask_calls;
 	test_sig_last_how = how;
 	if (test_sig_fail_procmask) {
-		errno = EINVAL;
+		if (!test_sig_silent_fail)
+			errno = EINVAL;
 		return -1;
 	}
 	if (set != NULL)
@@ -129,10 +154,14 @@ static __attribute__((unused)) void
 signal_reset(void)
 {
 	test_sig_fail_empty = 0;
+	test_sig_fail_empty_at = 0;
 	test_sig_fail_fill = 0;
 	test_sig_fail_add = 0;
+	test_sig_fail_add_at = 0;
 	test_sig_fail_action = 0;
+	test_sig_fail_action_handler = NULL;
 	test_sig_fail_procmask = 0;
+	test_sig_silent_fail = 0;
 	test_sig_empty_calls = 0;
 	test_sig_fill_calls = 0;
 	test_sig_add_calls = 0;

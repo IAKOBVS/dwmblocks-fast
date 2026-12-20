@@ -25,6 +25,7 @@
 
 static __attribute__((unused)) int test_alsa_fail_step;
 static __attribute__((unused)) int test_alsa_find_null;
+static __attribute__((unused)) int test_alsa_id_malloc_null;
 static __attribute__((unused)) int test_alsa_events_ret;
 static __attribute__((unused)) int test_alsa_get_ret;
 static __attribute__((unused)) long test_alsa_min = 0;
@@ -79,6 +80,10 @@ snd_mixer_load(snd_mixer_t *mixer)
 int
 snd_mixer_selem_id_malloc(snd_mixer_selem_id_t **ptr)
 {
+	if (test_alsa_id_malloc_null) {
+		*ptr = NULL;
+		return 0;
+	}
 	*ptr = malloc(sizeof(long));
 	return (*ptr == NULL) ? -ENOMEM : 0;
 }
@@ -226,10 +231,31 @@ audio_write_cards(const char *content)
 }
 
 static __attribute__((unused)) void
+audio_expect_abort(void (*fn)(void))
+{
+	/* Run with errno clear and set so DIE's diagnostic branch is
+	 * covered in both directions. */
+	for (int with_errno = 0; with_errno <= 1; ++with_errno) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			test_gcov_abort_install();
+			errno = with_errno ? EIO : 0;
+			fn();
+			_exit(0);
+		}
+		int status;
+		waitpid(pid, &status, 0);
+		TEST_CHECK(WIFSIGNALED(status), "fatal ALSA path aborts in child");
+	}
+}
+
+static __attribute__((unused)) void
 audio_reset(void)
 {
+	test_fs_silent_fail = 0;
 	test_alsa_fail_step = 0;
 	test_alsa_find_null = 0;
+	test_alsa_id_malloc_null = 0;
 	test_alsa_events_ret = 0;
 	test_alsa_get_ret = 0;
 	test_alsa_min = 0;

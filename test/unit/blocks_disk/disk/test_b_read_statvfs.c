@@ -29,6 +29,28 @@ static void case_test_b_read_statvfs_test_blocks_disk_test_b_read_statvfs(void){
 	TEST_CHECK_EQ(b_read_statvfs("/", &b_statvfs), -1, "fd open failure returns -1");
 
 	disk_reset();
+	test_fs_open_fail_errno = EACCES;
+	test_fs_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_statvfs("/", &b_statvfs), -1,
+	              "fd open failure without errno returns -1");
+
+	disk_reset();
 	test_fs_statvfs_fail = 1;
 	TEST_CHECK_EQ(b_read_statvfs("/tmp", &b_statvfs), -1, "statvfs failure returns -1");
+
+	disk_reset();
+	test_fs_statvfs_fail = 1;
+	test_fs_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_statvfs("/tmp", &b_statvfs), -1,
+	              "statvfs failure without errno returns -1");
+
+	disk_reset();
+	test_fs_statvfs_fail = 1;
+	TEST_CHECK_EQ(b_read_statvfs("/", &b_statvfs), -1, "fstatvfs failure returns -1");
+
+	disk_reset();
+	test_fs_statvfs_fail = 1;
+	test_fs_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_statvfs("/", &b_statvfs), -1,
+	              "fstatvfs failure without errno returns -1");
 }

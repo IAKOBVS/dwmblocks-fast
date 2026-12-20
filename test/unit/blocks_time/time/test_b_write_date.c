@@ -34,4 +34,10 @@ static void case_test_b_write_date_test_blocks_time_test_b_write_date(void){
 	test_time_gmtime_fail = 1;
 	TEST_CHECK(b_write_date(dst, sizeof(dst), NULL, &interval) == NULL,
 	           "reader failure returns NULL via DIE");
+
+	time_reset();
+	test_time_gmtime_fail = 1;
+	errno = EIO;
+	TEST_CHECK(b_write_date(dst, sizeof(dst), NULL, &interval) == NULL,
+	           "reader failure with errno returns NULL via DIE");
 }

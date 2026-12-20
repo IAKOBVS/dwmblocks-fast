@@ -10,6 +10,11 @@ static void case_test_b_write_gpus_test_blocks_gpu_test_b_write_gpus(void){
 	TEST_CHECK(end == dst + 2, "temp end pointer");
 
 	gpu_reset();
+	(void)b_write_gpus(dst, sizeof(dst), NULL, &interval, B_GPU_MON_TEMP, 3);
+	end = b_write_gpus(dst, sizeof(dst), NULL, &interval, B_GPU_MON_TEMP, 3);
+	TEST_CHECK(end == dst + 2, "already-initialized GPU is reused");
+
+	gpu_reset();
 	(void)b_write_gpus(dst, sizeof(dst), NULL, &interval, B_GPU_MON_USAGE, 3);
 	TEST_CHECK_STR(dst, "50", "utilization averaged");
 

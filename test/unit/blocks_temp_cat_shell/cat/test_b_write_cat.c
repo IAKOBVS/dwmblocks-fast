@@ -40,4 +40,22 @@ static void case_test_b_write_cat_test_blocks_temp_cat_shell_test_b_write_cat(vo
 	test_tcs_close_fail = 1;
 	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
 	           "close failure returns NULL via DIE");
+
+	tcs_reset();
+	test_tcs_open_fail = 1;
+	test_tcs_silent_fail = 1;
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
+	           "open failure without errno returns NULL via DIE");
+
+	tcs_reset();
+	test_tcs_read_fail = 1;
+	test_tcs_silent_fail = 1;
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
+	           "read failure without errno returns NULL via DIE");
+
+	tcs_reset();
+	test_tcs_close_fail = 1;
+	test_tcs_silent_fail = 1;
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
+	           "close failure without errno returns NULL via DIE");
 }

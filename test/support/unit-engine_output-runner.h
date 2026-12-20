@@ -15,6 +15,7 @@ main(void)
 	test_nfail = 0;
 	case_test_init_x11_test_output_test_init_x11();
 	case_test_status_get_fast_test_output_test_status_get_fast();
+	case_test_status_get_fast_empty_test_output_test_status_get_fast_empty();
 	case_test_status_get_slow_test_output_test_status_get_slow();
 	case_test_status_write_test_output_test_status_write();
 	case_test_status_write_stdout_test_output_test_status_write_stdout();

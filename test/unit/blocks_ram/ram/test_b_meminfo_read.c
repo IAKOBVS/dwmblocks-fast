@@ -21,4 +21,22 @@ static void case_test_b_meminfo_read_test_blocks_ram_test_b_meminfo_read(void){
 	test_fs_open_fail_errno = EACCES;
 	TEST_CHECK_EQ(b_meminfo_read(b_meminfo, sizeof(b_meminfo)), -1,
 	              "open failure returns -1 via DIE");
+
+	ram_reset("MemTotal: 1 kB\n");
+	test_fs_open_fail_errno = EACCES;
+	test_fs_silent_fail = 1;
+	TEST_CHECK_EQ(b_meminfo_read(b_meminfo, sizeof(b_meminfo)), -1,
+	              "open failure without errno returns -1 via DIE");
+
+	ram_reset("MemTotal: 1 kB\n");
+	fd_ram = 999;
+	TEST_CHECK_EQ(b_meminfo_read(b_meminfo, sizeof(b_meminfo)), -1,
+	              "read failure returns -1 via DIE");
+
+	ram_reset("MemTotal: 1 kB\n");
+	test_ram_pread_fail = 1;
+	test_ram_pread_silent = 1;
+	errno = 0;
+	TEST_CHECK_EQ(b_meminfo_read(b_meminfo, sizeof(b_meminfo)), -1,
+	              "read failure without errno returns -1 via DIE");
 }

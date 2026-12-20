@@ -20,3 +20,19 @@ static void case_test_failures_test_path_test_failures(void){
 	TEST_CHECK(path_sysfs_resolve("/sys/devices") == NULL,
 	           "malformed sysfs path does not match");
 }
+/* Spec contracts: spec_path_sysfs_resolve */
+static void case_test_failures_regcomp_test_path_test_failures_regcomp(void){
+	printf("  [path 5] regcomp / allocation failures                  ... ");
+	reset();
+	test_path_regcomp_fail = 1;
+	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
+	           "regcomp failure returns NULL");
+	TEST_CHECK_EQ(test_path_glob_count, 0, "regcomp failure skips glob");
+
+	reset();
+	test_path_glob_result = "/sys/devices/platform/foo.0/hwmon/hwmon7/temp1_input";
+	test_path_malloc_fail = 1;
+	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
+	           "allocation failure returns NULL");
+	TEST_CHECK_EQ(test_path_globfree_count, 0, "allocation failure skips globfree");
+}

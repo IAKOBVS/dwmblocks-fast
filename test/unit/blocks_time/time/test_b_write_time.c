@@ -31,7 +31,21 @@ static void case_test_b_write_time_test_blocks_time_test_b_write_time(void){
 	TEST_CHECK_EQ(interval, 1, "last second of minute");
 
 	time_reset();
+	test_time_gm_tm.tm_hour = 7;
+	test_time_gm_tm.tm_min = 5;
+	test_time_gm_tm.tm_sec = 30;
+	(void)b_write_time(dst, sizeof(dst), NULL, &interval);
+	TEST_CHECK_STR(dst, "7:05 AM", "morning keeps the hour unchanged");
+	TEST_CHECK_EQ(interval, 30, "half-minute interval");
+
+	time_reset();
 	test_time_gmtime_fail = 1;
 	TEST_CHECK(b_write_time(dst, sizeof(dst), NULL, &interval) == NULL,
 	           "reader failure returns NULL via DIE");
+
+	time_reset();
+	test_time_gmtime_fail = 1;
+	errno = EIO;
+	TEST_CHECK(b_write_time(dst, sizeof(dst), NULL, &interval) == NULL,
+	           "reader failure with errno returns NULL via DIE");
 }

@@ -19,3 +19,19 @@ static void case_test_status_get_fast_test_output_test_status_get_fast(void){
 	TEST_CHECK_EQ(g_status_idx[pi], cached, "cached offset reused on fast path");
 	TEST_CHECK_EQ(g_status_start_idx, (unsigned int)-1, "start index reset on fast path");
 }
+/* Spec contracts: spec_B_STATUSBLOCKS_LEN spec_g_status_get */
+static void case_test_status_get_fast_empty_test_output_test_status_get_fast_empty(void){
+	printf("  [output 8] g_status_get fast path skips an empty row         ... ");
+	output_reset();
+	setup_single_row("");
+	(void)g_status_get(g_status_str);
+	g_status_str_len = strlen(g_status_str);
+	unsigned int pi = B_TOSTATUS(0);
+	g_status_start_idx = pi;
+	g_status_changed = 1;
+	g_status_changed_len = 0;
+	char *end = g_status_get(g_status_str);
+	TEST_CHECK(end == g_status_str + S_LEN(G_STATUS_PAD_LEFT) + g_status_idx[pi],
+	           "empty row leaves the composed buffer untouched");
+	TEST_CHECK_EQ(g_status_start_idx, (unsigned int)-1, "start index reset");
+}

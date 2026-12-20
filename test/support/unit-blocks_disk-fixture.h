@@ -21,6 +21,7 @@ unsigned int g_time;
 static __attribute__((unused)) void
 disk_reset(void)
 {
+	test_fs_silent_fail = 0;
 	memset(&b_statvfs, 0, sizeof(b_statvfs));
 	memset(&test_fs_statvfs_data, 0, sizeof(test_fs_statvfs_data));
 	b_mountpoint = NULL;

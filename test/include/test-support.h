@@ -4,10 +4,43 @@
 #ifndef TEST_SUPPORT_H
 #define TEST_SUPPORT_H 1
 
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
 
 extern int test_nfail;
+
+/* Coverage harness: flush gcov counters from short-lived children that
+ * abort() or _Exit() before normal atexit processing would write them.
+ * COVERAGE is defined only by the coverage build in build.py. */
+#ifdef COVERAGE
+extern void __gcov_dump(void);
+
+static __attribute__((unused)) void
+test_gcov_dump(void)
+{
+	__gcov_dump();
+}
+#else
+static __attribute__((unused)) void
+test_gcov_dump(void)
+{
+}
+#endif
+
+static __attribute__((unused)) void
+test_gcov_abort_handler(int sig)
+{
+	test_gcov_dump();
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+
+static __attribute__((unused)) void
+test_gcov_abort_install(void)
+{
+	signal(SIGABRT, test_gcov_abort_handler);
+}
 
 #define TEST_CHECK(cond, msg) do {                                             \
 	if (!(cond)) {                                                             \

@@ -1,4 +1,7 @@
 /* Spec contracts: spec_B_AUDIO_ALSA_CAPTURE spec_B_AUDIO_ALSA_PLAYBACK spec_b_audio_alsa_cleanup spec_b_audio_alsa_cleanup_one spec_b_audio_alsa_err spec_b_audio_alsa_init spec_b_audio_alsa_init_internal spec_b_audio_alsa_mic spec_b_audio_alsa_speaker spec_b_read_audio_alsa_ spec_b_read_audio_alsa_muted spec_b_read_audio_alsa_vol spec_b_read_mic_muted spec_b_read_mic_vol spec_b_read_speaker_muted spec_b_read_speaker_vol spec_b_write_mic_exists spec_b_write_mic_vol spec_b_write_speaker_vol */
+static void audio_fatal_vol(void) { (void)b_read_speaker_vol(); }
+static void audio_fatal_muted(void) { (void)b_read_speaker_muted(); }
+static void audio_fatal_init_invalid(void) { (void)b_audio_alsa_init_internal(&b_audio_alsa_speaker, "default", 99); }
 static void case_test_b_read_audio_alsa_test_blocks_audio_test_b_read_audio_alsa(void){
 	printf("  [audio 1] alsa read vol/mute init / values / edges           ... ");
 	audio_reset();
@@ -35,12 +38,59 @@ static void case_test_b_read_audio_alsa_test_blocks_audio_test_b_read_audio_alsa
 	b_audio_alsa_speaker.max_vol = 100;
 	test_alsa_get_ret = -EIO;
 	/* DIE paths assert in debug builds; use a child for the fatal case. */
-	pid_t pid = fork();
-	if (pid == 0) {
-		(void)b_read_speaker_vol();
-		_exit(0);
+	audio_expect_abort(audio_fatal_vol);
+
+	for (int step = 1; step <= 4; ++step) {
+		audio_reset();
+		test_alsa_fail_step = step;
+		audio_expect_abort(audio_fatal_vol);
 	}
-	int status;
-	waitpid(pid, &status, 0);
-	TEST_CHECK(WIFSIGNALED(status), "fatal ALSA read aborts in child");
+
+	audio_reset();
+	test_alsa_id_malloc_null = 1;
+	audio_expect_abort(audio_fatal_vol);
+
+	audio_reset();
+	b_audio_alsa_speaker.playback_or_capture = 99;
+	audio_expect_abort(audio_fatal_init_invalid);
+
+	audio_reset();
+	b_audio_alsa_speaker.init = 1;
+	b_audio_alsa_speaker.handle = (snd_mixer_t *)&test_alsa_mixer_obj;
+	b_audio_alsa_speaker.elem = (snd_mixer_elem_t *)&test_alsa_elem_obj;
+	test_alsa_events_ret = -1;
+	audio_expect_abort(audio_fatal_vol);
+
+	audio_reset();
+	b_audio_alsa_speaker.init = 1;
+	b_audio_alsa_speaker.handle = (snd_mixer_t *)&test_alsa_mixer_obj;
+	b_audio_alsa_speaker.elem = (snd_mixer_elem_t *)&test_alsa_elem_obj;
+	b_audio_alsa_speaker.playback_or_capture = 99;
+	audio_expect_abort(audio_fatal_vol);
+
+	audio_reset();
+	b_audio_alsa_speaker.init = 1;
+	b_audio_alsa_speaker.handle = (snd_mixer_t *)&test_alsa_mixer_obj;
+	b_audio_alsa_speaker.elem = (snd_mixer_elem_t *)&test_alsa_elem_obj;
+	b_audio_alsa_speaker.has_mute = 1;
+	test_alsa_events_ret = -1;
+	audio_expect_abort(audio_fatal_muted);
+
+	audio_reset();
+	b_audio_alsa_speaker.init = 1;
+	b_audio_alsa_speaker.handle = (snd_mixer_t *)&test_alsa_mixer_obj;
+	b_audio_alsa_speaker.elem = (snd_mixer_elem_t *)&test_alsa_elem_obj;
+	b_audio_alsa_speaker.has_mute = 1;
+	b_audio_alsa_speaker.playback_or_capture = 99;
+	audio_expect_abort(audio_fatal_muted);
+
+	audio_reset();
+	b_audio_alsa_speaker.init = 1;
+	b_audio_alsa_speaker.handle = (snd_mixer_t *)&test_alsa_mixer_obj;
+	b_audio_alsa_speaker.elem = (snd_mixer_elem_t *)&test_alsa_elem_obj;
+	b_audio_alsa_speaker.has_mute = 1;
+	b_audio_alsa_speaker.playback_or_capture = 1;
+	test_alsa_get_ret = -EIO;
+	audio_expect_abort(audio_fatal_muted);
+	b_audio_alsa_speaker.playback_or_capture = 1;
 }

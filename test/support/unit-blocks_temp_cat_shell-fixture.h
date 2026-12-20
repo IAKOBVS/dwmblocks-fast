@@ -36,6 +36,7 @@ static __attribute__((unused)) int test_tcs_close_fail;
 static __attribute__((unused)) int test_tcs_popen_fail;
 static __attribute__((unused)) int test_tcs_fileno_fail;
 static __attribute__((unused)) int test_tcs_pclose_fail;
+static __attribute__((unused)) int test_tcs_silent_fail;
 static __attribute__((unused)) int test_tcs_open_calls;
 static __attribute__((unused)) int test_tcs_read_calls;
 static __attribute__((unused)) int test_tcs_pclose_calls;
@@ -52,7 +53,8 @@ test_tcs_open(const char *path, int flags, ...)
 	(void)flags;
 	++test_tcs_open_calls;
 	if (test_tcs_open_fail) {
-		errno = EACCES;
+		if (!test_tcs_silent_fail)
+			errno = EACCES;
 		return -1;
 	}
 	return 20;
@@ -63,7 +65,8 @@ test_tcs_read(int fd, void *buf, size_t n)
 {
 	++test_tcs_read_calls;
 	if (test_tcs_read_fail) {
-		errno = EIO;
+		if (!test_tcs_silent_fail)
+			errno = EIO;
 		return -1;
 	}
 	const char *text = (fd == 99) ? test_tcs_pipe_text : test_tcs_file_text;
@@ -86,7 +89,8 @@ test_tcs_close(int fd)
 {
 	(void)fd;
 	if (test_tcs_close_fail) {
-		errno = EPIPE;
+		if (!test_tcs_silent_fail)
+			errno = EPIPE;
 		return -1;
 	}
 	return 0;
@@ -99,7 +103,8 @@ test_tcs_popen(const char *cmd, const char *mode)
 	memset(test_tcs_last_cmd, 0, sizeof(test_tcs_last_cmd));
 	snprintf(test_tcs_last_cmd, sizeof(test_tcs_last_cmd), "%s", cmd);
 	if (test_tcs_popen_fail) {
-		errno = ENOENT;
+		if (!test_tcs_silent_fail)
+			errno = ENOENT;
 		return NULL;
 	}
 	return &test_tcs_fake_stream;
@@ -111,7 +116,8 @@ test_tcs_pclose(FILE *fp)
 	(void)fp;
 	++test_tcs_pclose_calls;
 	if (test_tcs_pclose_fail) {
-		errno = EPIPE;
+		if (!test_tcs_silent_fail)
+			errno = EPIPE;
 		return -1;
 	}
 	return 0;
@@ -124,7 +130,8 @@ test_tcs_fileno(FILE *fp)
 {
 	(void)fp;
 	if (test_tcs_fileno_fail) {
-		errno = EBADF;
+		if (!test_tcs_silent_fail)
+			errno = EBADF;
 		return -1;
 	}
 	return 99;
@@ -148,6 +155,7 @@ tcs_reset(void)
 	test_tcs_popen_fail = 0;
 	test_tcs_fileno_fail = 0;
 	test_tcs_pclose_fail = 0;
+	test_tcs_silent_fail = 0;
 	test_tcs_open_calls = 0;
 	test_tcs_read_calls = 0;
 	test_tcs_pclose_calls = 0;

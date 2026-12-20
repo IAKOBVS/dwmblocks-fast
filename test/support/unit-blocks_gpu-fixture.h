@@ -47,6 +47,23 @@ static __attribute__((unused)) unsigned long long test_gpu_total[4] = {100, 100,
 static __attribute__((unused)) unsigned long long test_gpu_free[4] = {25, 25, 0, 0};
 static __attribute__((unused)) unsigned int test_gpu_power_mw[4] = {1200, 1800, 0, 0};
 static __attribute__((unused)) int test_gpu_temp_ret;
+static __attribute__((unused)) int test_gpu_count_ret;
+static __attribute__((unused)) int test_gpu_util_ret;
+static __attribute__((unused)) int test_gpu_mem_ret;
+static __attribute__((unused)) int test_gpu_power_ret;
+static __attribute__((unused)) int test_gpu_calloc_fail;
+
+static void *(*const test_gpu_real_calloc)(size_t, size_t) = calloc;
+
+#define calloc test_gpu_calloc
+
+static void *
+test_gpu_calloc(size_t nmemb, size_t size)
+{
+	if (test_gpu_calloc_fail)
+		return NULL;
+	return test_gpu_real_calloc(nmemb, size);
+}
 
 int
 test_gpu_open(const char *path, int flags, ...)
@@ -94,7 +111,7 @@ nvmlReturn_t
 nvmlDeviceGetCount(unsigned int *count)
 {
 	*count = test_gpu_device_count;
-	return NVML_SUCCESS;
+	return (nvmlReturn_t)test_gpu_count_ret;
 }
 
 nvmlReturn_t
@@ -120,7 +137,7 @@ nvmlDeviceGetUtilizationRates(nvmlDevice_t device, nvmlUtilization_t *utilizatio
 	unsigned int index = (unsigned int)((char *)device - test_gpu_dev_objs);
 	utilization->gpu = test_gpu_utils[index];
 	utilization->memory = 0;
-	return NVML_SUCCESS;
+	return (nvmlReturn_t)test_gpu_util_ret;
 }
 
 nvmlReturn_t
@@ -130,7 +147,7 @@ nvmlDeviceGetMemoryInfo(nvmlDevice_t device, nvmlMemory_t *memory)
 	memory->total = test_gpu_total[index];
 	memory->free = test_gpu_free[index];
 	memory->used = test_gpu_total[index] - test_gpu_free[index];
-	return NVML_SUCCESS;
+	return (nvmlReturn_t)test_gpu_mem_ret;
 }
 
 nvmlReturn_t
@@ -138,7 +155,7 @@ nvmlDeviceGetPowerUsage(nvmlDevice_t device, unsigned int *power)
 {
 	unsigned int index = (unsigned int)((char *)device - test_gpu_dev_objs);
 	*power = test_gpu_power_mw[index];
-	return NVML_SUCCESS;
+	return (nvmlReturn_t)test_gpu_power_ret;
 }
 
 const char *
@@ -161,6 +178,11 @@ gpu_reset(void)
 	test_gpu_device_count = 2;
 	test_gpu_handle_fail_index = -1;
 	test_gpu_temp_ret = NVML_SUCCESS;
+	test_gpu_count_ret = NVML_SUCCESS;
+	test_gpu_util_ret = NVML_SUCCESS;
+	test_gpu_mem_ret = NVML_SUCCESS;
+	test_gpu_power_ret = NVML_SUCCESS;
+	test_gpu_calloc_fail = 0;
 	test_gpu_temps[0] = 40;
 	test_gpu_temps[1] = 60;
 	test_gpu_utils[0] = 30;
@@ -187,6 +209,25 @@ gpu_reset(void)
 	b_gpu_temp_fd = -1;
 #endif
 	errno = 0;
+}
+
+static __attribute__((unused)) void
+gpu_expect_abort(void (*fn)(void))
+{
+	/* Run with errno clear and set so DIE_DO's diagnostic branch is
+	 * covered in both directions. */
+	for (int with_errno = 0; with_errno <= 1; ++with_errno) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			test_gcov_abort_install();
+			errno = with_errno ? EIO : 0;
+			fn();
+			_exit(0);
+		}
+		int status;
+		waitpid(pid, &status, 0);
+		TEST_CHECK(WIFSIGNALED(status), "fatal NVML path aborts in child");
+	}
 }
 
 #if USE_NVSPEED && USE_NVSPEED_BFS

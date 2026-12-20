@@ -20,4 +20,24 @@ static void case_test_b_write_obs_recording_test_blocks_proc_test_b_write_obs_re
 	TEST_CHECK(end == dst + strlen(ICON_OBS_RECORDING_ON), "on end pointer");
 	TEST_CHECK_EQ(b_obs_recording_pid, 99, "recording pid cached");
 	TEST_CHECK_EQ(interval, INTERVAL_OBS_RECORDING, "recording interval restored");
+
+	proc_reset();
+	interval = 0;
+	(void)b_write_obs_recording(dst, sizeof(dst), NULL, &interval);
+	TEST_CHECK_EQ(interval, (unsigned short)-1,
+	              "closed OBS stops polling");
+
+	proc_reset();
+	b_obs_recording_pid = 5;
+	test_proc_exist_at_result = -1;
+	errno = EIO;
+	TEST_CHECK(b_write_obs_recording(dst, sizeof(dst), NULL, &interval) == NULL,
+	           "cached pid read failure returns NULL via DIE");
+
+	proc_reset();
+	b_obs_open_pid = 0;
+	interval = 0;
+	(void)b_write_obs_recording(dst, sizeof(dst), NULL, &interval);
+	TEST_CHECK_EQ(interval, (unsigned short)-1,
+	              "recording lookup stops polling when OBS is closed");
 }

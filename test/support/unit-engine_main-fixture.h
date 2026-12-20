@@ -20,6 +20,7 @@
 #include "test-x11-mock.h"
 
 #include <fcntl.h>
+#include <glob.h>
 #include <signal.h>
 #include <stdlib.h>
 #include <sys/wait.h>
@@ -27,6 +28,7 @@
 
 static __attribute__((unused)) int test_main_sigaction_calls;
 static __attribute__((unused)) int test_main_sigaction_fail;
+static __attribute__((unused)) int test_main_sigaction_silent;
 
 #define sigaction(sig, act, old) test_main_sigaction((sig), (act), (old))
 
@@ -38,10 +40,59 @@ test_main_sigaction(int sig, const struct sigaction *act, struct sigaction *old)
 	(void)old;
 	++test_main_sigaction_calls;
 	if (test_main_sigaction_fail) {
-		errno = EINVAL;
+		if (!test_main_sigaction_silent)
+			errno = EINVAL;
 		return -1;
 	}
 	return 0;
+}
+
+static __attribute__((unused)) int test_main_access_silent;
+static __attribute__((unused)) int test_main_access_ret = -1;
+static __attribute__((unused)) const char *test_main_glob_result;
+static __attribute__((unused)) int test_main_glob_ret;
+static __attribute__((unused)) int test_main_glob_count;
+static __attribute__((unused)) int test_main_globfree_count;
+
+#define access test_main_access
+#define glob test_main_glob
+#define globfree test_main_globfree
+
+int
+test_main_access(const char *path, int mode)
+{
+	(void)path;
+	(void)mode;
+	if (test_main_access_ret == 0)
+		return 0;
+	if (!test_main_access_silent)
+		errno = ENOENT;
+	return test_main_access_ret;
+}
+
+int
+test_main_glob(const char *pattern, int flags, int (*errfunc)(const char *, int),
+               glob_t *pglob)
+{
+	static char *paths[2];
+	(void)pattern;
+	(void)flags;
+	(void)errfunc;
+	++test_main_glob_count;
+	if (test_main_glob_ret != 0)
+		return test_main_glob_ret;
+	paths[0] = (char *)test_main_glob_result;
+	paths[1] = NULL;
+	pglob->gl_pathv = paths;
+	pglob->gl_pathc = 1;
+	return 0;
+}
+
+void
+test_main_globfree(glob_t *pglob)
+{
+	(void)pglob;
+	++test_main_globfree_count;
 }
 
 #define main production_main
@@ -71,6 +122,13 @@ main_reset(void)
 	test_x11_change_fail = 0;
 	test_main_sigaction_calls = 0;
 	test_main_sigaction_fail = 0;
+	test_main_sigaction_silent = 0;
+	test_main_access_silent = 0;
+	test_main_access_ret = -1;
+	test_main_glob_result = NULL;
+	test_main_glob_ret = 0;
+	test_main_glob_count = 0;
+	test_main_globfree_count = 0;
 	errno = 0;
 }
 

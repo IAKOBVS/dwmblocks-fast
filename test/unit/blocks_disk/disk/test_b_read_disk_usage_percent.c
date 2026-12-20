@@ -18,4 +18,10 @@ static void case_test_b_read_disk_usage_percent_test_blocks_disk_test_b_read_dis
 	test_fs_statvfs_fail = 1;
 	TEST_CHECK_EQ(b_read_disk_usage_percent("/tmp"), (unsigned int)-1,
 	              "statvfs failure sentinel");
+
+	disk_reset();
+	test_fs_statvfs_fail = 1;
+	test_fs_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_disk_usage_percent("/tmp"), (unsigned int)-1,
+	              "statvfs failure without errno sentinel");
 }

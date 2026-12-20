@@ -17,13 +17,15 @@
  * spec_g_status_str_len spec_g_statusblocks
  */
 
+#define NDEBUG 1
+#define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 
-#define main dwmblocks_fast_production_main
+#define main production_main
 #include "dwmblocks-fast.c"
 #undef main
 

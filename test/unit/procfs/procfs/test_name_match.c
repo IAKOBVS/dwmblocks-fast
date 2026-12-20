@@ -13,6 +13,10 @@ static void case_test_name_match_test_procfs_test_name_match(void){
 	              "prefix-only comm does not match");
 	TEST_CHECK_EQ(b_proc_name_match("obs", S_LEN("obs"), S_LITERAL("obs")), 0,
 	              "missing newline does not match");
+	TEST_CHECK_EQ(b_proc_name_match("xyz\n", S_LEN("xyz\n"), S_LITERAL("obs")), 0,
+	              "same length but different comm does not match");
+	TEST_CHECK_EQ(b_proc_name_match("obsX", S_LEN("obsX"), S_LITERAL("obs")), 0,
+	              "same comm without trailing newline does not match");
 #else
 	TEST_CHECK_EQ(b_proc_name_match("Name:\tobs\n", S_LEN("Name:\tobs\n"),
 	                                S_LITERAL("obs")), 1, "status name match");
@@ -30,4 +34,7 @@ static void case_test_name_match_test_procfs_test_name_match(void){
 	TEST_CHECK_EQ(b_proc_exist_at(S_LITERAL("obs"), fixture("match.comm")), -1,
 	              "ENOMEM open error propagates");
 	test_fs_open_fail_errno = 0;
+
+	TEST_CHECK_EQ(b_proc_exist_at(S_LITERAL("obs"), testdir), 0,
+	              "read error means the process is gone");
 }

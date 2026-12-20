@@ -18,6 +18,18 @@ static void case_test_b_read_cpu_usage_test_blocks_cpu_test_b_read_cpu_usage(voi
 	TEST_CHECK_EQ(b_read_cpu_usage(), -1, "open failure returns -1 via DIE");
 
 	cpu_reset();
+	test_cpu_fail_open_path = "/proc/stat";
+	test_cpu_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_cpu_usage(), -1,
+	              "open failure without errno returns -1 via DIE");
+
+	cpu_reset();
 	test_cpu_pread_fail_fd = 10;
 	TEST_CHECK_EQ(b_read_cpu_usage(), -1, "read failure returns -1 via DIE");
+
+	cpu_reset();
+	test_cpu_pread_fail_fd = 10;
+	test_cpu_silent_fail = 1;
+	TEST_CHECK_EQ(b_read_cpu_usage(), -1,
+	              "read failure without errno returns -1 via DIE");
 }

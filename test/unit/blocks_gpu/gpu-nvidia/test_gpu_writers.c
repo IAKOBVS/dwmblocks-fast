@@ -1,4 +1,8 @@
 /* Spec contracts: spec_NVML_HEADER spec_b_gpu spec_b_gpu_cleanup spec_b_gpu_err spec_b_gpu_init spec_b_gpu_nvmlDeviceGetTemperature spec_b_gpu_read_temp spec_b_gpu_read_usage spec_b_gpu_read_usage_power spec_b_gpu_read_usage_vram spec_b_gpu_temp_bfs spec_b_gpu_temp_fd spec_b_write_gpu_temp spec_b_write_gpu_usage spec_b_write_gpu_usage_power spec_b_write_gpu_usage_vram spec_b_write_gpus */
+static void gpu_fatal_usage(void) { char d[32]; unsigned short iv = 1; (void)b_write_gpu_usage(d, sizeof(d), NULL, &iv); }
+static void gpu_fatal_vram(void) { char d[32]; unsigned short iv = 1; (void)b_write_gpu_usage_vram(d, sizeof(d), NULL, &iv); }
+static void gpu_fatal_power(void) { char d[32]; unsigned short iv = 1; (void)b_write_gpu_usage_power(d, sizeof(d), NULL, &iv); }
+static void gpu_fatal_temp(void) { char d[32]; unsigned short iv = 1; (void)b_write_gpus(d, sizeof(d), NULL, &iv, B_GPU_MON_TEMP, 3); }
 static void case_test_gpu_writers_test_blocks_gpu_test_gpu_writers(void){
 	printf("  [gpu 3] gpu writers nvspeed / NVML wrappers                  ... ");
 	char dst[32];
@@ -92,4 +96,24 @@ static void case_test_gpu_writers_test_blocks_gpu_test_gpu_writers(void){
 	gpu_reset();
 	(void)b_write_gpu_usage_power(dst, sizeof(dst), NULL, &interval);
 	TEST_CHECK_STR(dst, "2", "power wrapper renders sum");
+
+	gpu_reset();
+	test_gpu_temp_ret = NVML_ERROR_UNKNOWN;
+	gpu_expect_abort(gpu_fatal_temp);
+
+	gpu_reset();
+	test_gpu_util_ret = NVML_ERROR_UNKNOWN;
+	gpu_expect_abort(gpu_fatal_usage);
+
+	gpu_reset();
+	test_gpu_mem_ret = NVML_ERROR_UNKNOWN;
+	gpu_expect_abort(gpu_fatal_vram);
+
+	gpu_reset();
+	test_gpu_power_ret = NVML_ERROR_UNKNOWN;
+	gpu_expect_abort(gpu_fatal_power);
+
+	gpu_reset();
+	(void)b_write_gpu_temp(dst, sizeof(dst), "", &interval);
+	TEST_CHECK_STR(dst, "?", "invalid bfs path placeholder");
 }

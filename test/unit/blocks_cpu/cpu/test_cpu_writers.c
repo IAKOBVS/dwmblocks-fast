@@ -46,4 +46,15 @@ static void case_test_cpu_writers_test_blocks_cpu_test_cpu_writers(void){
 	test_cpu_temp_text = "1\n";
 	(void)b_write_cpu_temp(dst, sizeof(dst), "/sys/cpu_temp", &interval);
 	TEST_CHECK_STR(dst, "?", "short temp read placeholder");
+
+	cpu_reset();
+	test_cpu_fail_open_path = "/proc/stat";
+	TEST_CHECK(b_write_cpu_usage(dst, sizeof(dst), NULL, &interval) == NULL,
+	          "usage read failure returns NULL via DIE");
+
+	cpu_reset();
+	test_cpu_fail_open_path = "/proc/stat";
+	test_cpu_silent_fail = 1;
+	TEST_CHECK(b_write_cpu_usage(dst, sizeof(dst), NULL, &interval) == NULL,
+	          "usage read failure without errno returns NULL via DIE");
 }

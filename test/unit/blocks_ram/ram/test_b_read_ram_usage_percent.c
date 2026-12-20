@@ -10,6 +10,39 @@ static void case_test_b_read_ram_usage_percent_test_blocks_ram_test_b_read_ram_u
 	ram_reset("MemTotal: 1000 kB\n");
 	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1, "missing MemAvailable fails");
 
+	ram_reset("MemTotal: 1000 kB\n");
+	errno = EIO;
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1,
+	              "missing MemAvailable with errno set");
+
 	ram_reset("MemAvailable: 250 kB\n");
 	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1, "missing MemTotal fails");
+
+	ram_reset("MemAvailable: 250 kB\n");
+	errno = EIO;
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1,
+	              "missing MemTotal with errno set");
+
+	ram_reset("MemAvailable: 250 kB\nMemTotal: 1000 kB\n");
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), 75,
+	              "MemTotal last stops the scan early");
+
+	ram_reset("MemTotal: 1000 kB\n1234567890: 5 kB\n123456789012: 6 kB\nMemAvailable: 250 kB\n");
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), 75,
+	              "same-length non-matching keys are ignored");
+
+	ram_reset("MemT0tal: 1000 kB\nMemAvailable: 250 kB\n");
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1,
+	              "key-length match with different bytes is ignored");
+
+	ram_reset("MemTotal: 1000 kB\nMemAvailable: 250 kB\n");
+	fd_ram = 999;
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1, "memory read failure propagates");
+
+	ram_reset("MemTotal: 1000 kB\nMemAvailable: 250 kB\n");
+	test_ram_pread_fail = 1;
+	test_ram_pread_silent = 1;
+	errno = 0;
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1,
+	              "memory read failure without errno propagates");
 }

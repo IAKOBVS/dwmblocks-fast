@@ -18,10 +18,25 @@ static void case_test_b_write_mic_exists_test_blocks_audio_test_b_write_mic_exis
 	test_fs_open_fail_errno = EACCES;
 	pid_t pid = fork();
 	if (pid == 0) {
+		test_gcov_abort_install();
 		(void)b_write_mic_exists(dst, sizeof(dst), "ALC269VC", &interval);
 		_exit(0);
 	}
 	int status;
 	waitpid(pid, &status, 0);
 	TEST_CHECK(WIFSIGNALED(status), "read failure aborts via DIE in child");
+
+	audio_reset();
+	dst[0] = '\0';
+	test_fs_open_fail_errno = EACCES;
+	test_fs_silent_fail = 1;
+	errno = 0;
+	pid = fork();
+	if (pid == 0) {
+		test_gcov_abort_install();
+		(void)b_write_mic_exists(dst, sizeof(dst), "ALC269VC", &interval);
+		_exit(0);
+	}
+	waitpid(pid, &status, 0);
+	TEST_CHECK(WIFSIGNALED(status), "read failure without errno aborts via DIE in child");
 }

@@ -11,7 +11,7 @@
 #include <limits.h>
 #include <stdlib.h>
 
-#define main procfs_production_main
+#define main production_main
 #include "blocks/procfs.c"
 #undef main
 

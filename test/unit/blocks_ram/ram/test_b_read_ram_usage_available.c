@@ -8,4 +8,21 @@ static void case_test_b_read_ram_usage_available_test_blocks_ram_test_b_read_ram
 	ram_reset("MemTotal: 4096 kB\n");
 	TEST_CHECK_EQ(b_read_ram_usage_available(), (unsigned long long)-1,
 	              "missing key sentinel");
+
+	ram_reset("MemTotal: 4096 kB\n");
+	errno = EIO;
+	TEST_CHECK_EQ(b_read_ram_usage_available(), (unsigned long long)-1,
+	              "missing key sentinel with errno set");
+
+	ram_reset("MemTotal: 4096 kB\nMemAvailable: 2048 kB\n");
+	fd_ram = 999;
+	TEST_CHECK_EQ(b_read_ram_usage_available(), (unsigned long long)-1,
+	              "memory read failure sentinel");
+
+	ram_reset("MemTotal: 4096 kB\nMemAvailable: 2048 kB\n");
+	test_ram_pread_fail = 1;
+	test_ram_pread_silent = 1;
+	errno = 0;
+	TEST_CHECK_EQ(b_read_ram_usage_available(), (unsigned long long)-1,
+	              "memory read failure without errno sentinel");
 }

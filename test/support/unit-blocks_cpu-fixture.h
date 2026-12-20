@@ -33,6 +33,7 @@ static __attribute__((unused)) int test_cpu_pread_fail_fd = -1;
 static __attribute__((unused)) int test_cpu_close_fail;
 static __attribute__((unused)) struct timespec test_cpu_clock;
 static __attribute__((unused)) int test_cpu_clock_fail;
+static __attribute__((unused)) int test_cpu_silent_fail;
 
 static __attribute__((unused)) const char *test_cpu_stat_text = "CPU  100 0 50 50 0 0 0\n";
 static __attribute__((unused)) const char *test_cpu_energy_text = "1000000\n";
@@ -48,7 +49,8 @@ test_cpu_open(const char *path, int flags, ...)
 	(void)flags;
 	++test_cpu_open_count;
 	if (test_cpu_fail_open_path && !strcmp(path, test_cpu_fail_open_path)) {
-		errno = EACCES;
+		if (!test_cpu_silent_fail)
+			errno = EACCES;
 		return -1;
 	}
 	if (!strcmp(path, "/proc/stat"))
@@ -59,7 +61,8 @@ test_cpu_open(const char *path, int flags, ...)
 		return 11;
 	if (strstr(path, "cpu_temp"))
 		return 13;
-	errno = ENOENT;
+	if (!test_cpu_silent_fail)
+		errno = ENOENT;
 	return -1;
 }
 
@@ -68,7 +71,8 @@ test_cpu_pread(int fd, void *buf, size_t n, off_t off)
 {
 	(void)off;
 	if (fd == test_cpu_pread_fail_fd || (test_cpu_pread_fail_fd == -2 && fd >= 10)) {
-		errno = EIO;
+		if (!test_cpu_silent_fail)
+			errno = EIO;
 		return -1;
 	}
 	const char *text;
@@ -86,7 +90,8 @@ test_cpu_pread(int fd, void *buf, size_t n, off_t off)
 		text = test_cpu_temp_text;
 		break;
 	default:
-		errno = EBADF;
+		if (!test_cpu_silent_fail)
+			errno = EBADF;
 		return -1;
 	}
 	size_t len = strlen(text);
@@ -101,7 +106,8 @@ test_cpu_close(int fd)
 {
 	(void)fd;
 	if (test_cpu_close_fail) {
-		errno = EPIPE;
+		if (!test_cpu_silent_fail)
+			errno = EPIPE;
 		return -1;
 	}
 	return 0;
@@ -112,7 +118,8 @@ test_cpu_clock_gettime(clockid_t id, struct timespec *ts)
 {
 	(void)id;
 	if (test_cpu_clock_fail) {
-		errno = EINVAL;
+		if (!test_cpu_silent_fail)
+			errno = EINVAL;
 		return -1;
 	}
 	*ts = test_cpu_clock;
@@ -131,6 +138,7 @@ cpu_reset(void)
 	test_cpu_pread_fail_fd = -1;
 	test_cpu_close_fail = 0;
 	test_cpu_clock_fail = 0;
+	test_cpu_silent_fail = 0;
 	test_cpu_clock.tv_sec = 0;
 	test_cpu_clock.tv_nsec = 0;
 	test_cpu_stat_text = "CPU  100 0 50 50 0 0 0\n";

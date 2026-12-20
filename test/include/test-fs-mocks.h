@@ -37,17 +37,34 @@ static int test_fs_dir_index;
 static int test_fs_opendir_fail;
 static int test_fs_readdir_fail_errno;
 static int test_fs_opendir_count;
+static int test_fs_closedir_fail;
+static int test_fs_close_fail;
+static int test_fs_silent_fail;
 
 static struct statvfs test_fs_statvfs_data;
 static int test_fs_statvfs_fail;
 static int test_fs_statvfs_calls;
 
+static int (*const test_fs_real_close)(int) = close;
+
 #define open test_fs_open
 #define opendir test_fs_opendir
 #define readdir test_fs_readdir
 #define closedir test_fs_closedir
+#define close test_fs_close
 #define statvfs(path, buf) test_fs_statvfs((path), (buf))
 #define fstatvfs(fd, buf) test_fs_fstatvfs((fd), (buf))
+
+int
+test_fs_close(int fd)
+{
+	if (test_fs_close_fail) {
+		if (!test_fs_silent_fail)
+			errno = EIO;
+		return -1;
+	}
+	return test_fs_real_close(fd);
+}
 
 int
 test_fs_open(const char *path, int flags, ...)
@@ -58,7 +75,8 @@ test_fs_open(const char *path, int flags, ...)
 	va_end(ap);
 	++test_fs_open_count;
 	if (test_fs_open_fail_errno) {
-		errno = test_fs_open_fail_errno;
+		if (!test_fs_silent_fail)
+			errno = test_fs_open_fail_errno;
 		return -1;
 	}
 	if (test_fs_open_from && !strcmp(path, test_fs_open_from))
@@ -74,7 +92,8 @@ test_fs_opendir(const char *path)
 	(void)path;
 	++test_fs_opendir_count;
 	if (test_fs_opendir_fail) {
-		errno = EACCES;
+		if (!test_fs_silent_fail)
+			errno = EACCES;
 		return NULL;
 	}
 	test_fs_dir_index = 0;
@@ -87,7 +106,8 @@ test_fs_readdir(DIR *dir)
 	static struct dirent ent;
 	(void)dir;
 	if (test_fs_readdir_fail_errno) {
-		errno = test_fs_readdir_fail_errno;
+		if (!test_fs_silent_fail)
+			errno = test_fs_readdir_fail_errno;
 		return NULL;
 	}
 	const char *name = test_fs_dir_entries[test_fs_dir_index];
@@ -103,6 +123,11 @@ int
 test_fs_closedir(DIR *dir)
 {
 	(void)dir;
+	if (test_fs_closedir_fail) {
+		if (!test_fs_silent_fail)
+			errno = EIO;
+		return -1;
+	}
 	return 0;
 }
 
@@ -112,7 +137,8 @@ test_fs_statvfs(const char *path, struct statvfs *buf)
 	(void)path;
 	++test_fs_statvfs_calls;
 	if (test_fs_statvfs_fail) {
-		errno = EIO;
+		if (!test_fs_silent_fail)
+			errno = EIO;
 		return -1;
 	}
 	*buf = test_fs_statvfs_data;
@@ -125,7 +151,8 @@ test_fs_fstatvfs(int fd, struct statvfs *buf)
 	(void)fd;
 	++test_fs_statvfs_calls;
 	if (test_fs_statvfs_fail) {
-		errno = EIO;
+		if (!test_fs_silent_fail)
+			errno = EIO;
 		return -1;
 	}
 	*buf = test_fs_statvfs_data;
