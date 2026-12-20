@@ -697,11 +697,24 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
     return lines
 
 
+def _write_compdb(ctx: CommandContext) -> None:
+    """Export ninja's compile database for clangd/LSP."""
+    result = subprocess.run(
+        ("ninja", "-t", "compdb", "cc_obj", "cc_obj_test"),
+        cwd=ctx.root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    (ctx.root / "compile_commands.json").write_text(result.stdout, encoding="utf-8")
+
+
 def _write_ninja(ctx: CommandContext) -> ResolvedConfig:
     _validate_config(ctx)
     config = _resolved_config(ctx)
     text = "\n".join(_ninja_lines(ctx, config)) + "\n"
     (ctx.root / "build.ninja").write_text(text, encoding="utf-8")
+    _write_compdb(ctx)
     return config
 
 
