@@ -8,7 +8,7 @@ BACKUP ?=
 DISABLE_FLAGS = $(if $(APPLY),--apply) $(if $(ALLOW_DIRTY),--allow-dirty-config-edit) $(if $(BACKUP),--backup)
 
 .DEFAULT_GOAL := all
-.PHONY: all build generate options config init-config disable-cuda disable-x11 disable-alsa clean install uninstall check test-stress test-edge-cases test-time test-status test-all bench-blocks typecheck coverage
+.PHONY: all build generate options config init-config disable-cuda disable-x11 disable-alsa clean install uninstall check test-stress test-edge-cases test-time test-status test-all bench-blocks typecheck coverage safety asan-ubsan
 
 all:
 	$(PYTHON) build.py all --cc $(CC)
@@ -72,6 +72,12 @@ typecheck:
 
 coverage:
 	$(PYTHON) build.py coverage --cc $(CC)
+
+safety:
+	$(PYTHON) build.py safety --cc $(CC)
+
+asan-ubsan:
+	$(PYTHON) build.py asan-ubsan --cc $(CC)
 
 %:
 	$(PYTHON) build.py build --cc $(CC) $@

@@ -11,7 +11,7 @@
  * spec_last_energy
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #include "test-support.h"
 
 #define _GNU_SOURCE 1

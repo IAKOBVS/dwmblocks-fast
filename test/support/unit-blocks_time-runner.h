@@ -4,6 +4,7 @@ int test_nfail;
 #include "test/unit/blocks_time/time/test_b_time_init.c"
 #include "test/unit/blocks_time/time/test_b_write_date.c"
 #include "test/unit/blocks_time/time/test_b_write_time.c"
+#include "test/unit/blocks_time/time/test_b_write_time_asserts.c"
 
 int
 main(void)
@@ -14,6 +15,7 @@ main(void)
 	case_test_b_time_init_test_blocks_time_test_b_time_init();
 	case_test_b_write_date_test_blocks_time_test_b_write_date();
 	case_test_b_write_time_test_blocks_time_test_b_write_time();
+	case_test_b_write_time_asserts_test_blocks_time_test_b_write_time_asserts();
 	if (test_nfail)
 		failed = 1;
 	TEST_REPORT("unit-blocks_time");

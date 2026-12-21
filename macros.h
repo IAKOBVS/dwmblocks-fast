@@ -20,6 +20,7 @@
 #	define MACROS_H 1
 
 #	include <stdio.h>
+#	include <stdlib.h>
 #	include <assert.h>
 #	include <errno.h>
 
@@ -68,6 +69,37 @@
 #	endif
 
 /**
+ * @anchor spec_B_ASSERT
+ * @brief Project assertion wrapper, disabled by default and enabled for test builds.
+ *
+ * @pre N/A (macro); `cond` is a side-effect-free boolean expression.
+ * @param N/A Not a function; macro parameter is `cond`.
+ * @return N/A Not a function.
+ * @post N/A.
+ *
+ * @par Side Effects:
+ *   `cond` is evaluated exactly once only when `ENABLE_ASSERTS` is defined. On
+ *   failure writes `file:line:function` and the failed expression to stderr,
+ *   then aborts.
+ * @par Threading and Reentrancy:
+ *   Reentrant while `cond` holds; the failure path is not async-signal-safe.
+ * @note Never put side effects in `cond`: they vanish when assertions are
+ *       disabled. Assertions are off by default; test, debug, coverage, and
+ *       sanitizer builds opt in with `ENABLE_ASSERTS`. Project sources use this
+ *       instead of bare `assert`.
+ */
+
+#	if defined(ENABLE_ASSERTS)
+#		define B_ASSERT(cond)                                                   \
+			((cond) ? (void)0                                                \
+				: (fprintf(stderr, "%s:%d: %s: assertion `%s' failed\n",  \
+					   __FILE__, __LINE__, ASSERT_FUNC, #cond),       \
+				   abort()))
+#	else
+#		define B_ASSERT(cond) ((void)0)
+#	endif
+
+/**
  * @anchor spec_DIE
  * @brief Print errno if set, assert, then evaluate the caller's failure expression.
  *
@@ -84,11 +116,17 @@
  *       debug builds.
  */
 
+#	ifdef DIE_ASSERT_DISABLED
+#		define DIE_ASSERT() ((void)0)
+#	else
+#		define DIE_ASSERT() B_ASSERT(0)
+#	endif
+
 #	define DIE(x)                                  \
 		do {                                    \
 			if (errno)                      \
 				perror("errno error:"); \
-			assert(0);                      \
+			DIE_ASSERT();                   \
 			x;                              \
 		} while (0)
 
@@ -114,7 +152,7 @@
 			x;                              \
 			if (errno)                      \
 				perror("errno error:"); \
-			assert(0);                      \
+			DIE_ASSERT();                   \
 		} while (0)
 
 #	ifdef __glibc_has_builtin

@@ -44,6 +44,8 @@
 char *
 b_write_cat(char *dst, unsigned int dst_size, const char *filename, unsigned short *interval)
 {
+	B_ASSERT(dst != NULL);
+	B_ASSERT(filename != NULL);
 	if (unlikely(dst_size == 0))
 		return dst;
 	const int fd = open(filename, O_RDONLY);

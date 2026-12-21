@@ -8,7 +8,7 @@
  * Build: cc -D_GNU_SOURCE -o tests/test-integration-signals-bin tests/test-integration-signals.c -lX11
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
@@ -201,7 +201,10 @@ stress_probe_binary(void)
 			dup2(fd, STDERR_FILENO);
 			close(fd);
 		}
-		execl("./bin/dwmblocks-fast", "dwmblocks-fast", "-p", (char *)NULL);
+		const char *bin = getenv("DWM_BLOCKS_FAST_BIN");
+		if (bin == NULL)
+			bin = "./bin/dwmblocks-fast";
+		execl(bin, "dwmblocks-fast", "-p", (char *)NULL);
 		execlp("dwmblocks-fast", "dwmblocks-fast", "-p", (char *)NULL);
 		_Exit(127);
 	}
@@ -299,7 +302,10 @@ stress_run_forkkill(const char *label, int rounds, int multi)
 		close(stress_pipefd[0]);
 		dup2(stress_pipefd[1], STDOUT_FILENO);
 		close(stress_pipefd[1]);
-		execl("./bin/dwmblocks-fast", "dwmblocks-fast", "-p", (char *)NULL);
+		const char *bin = getenv("DWM_BLOCKS_FAST_BIN");
+		if (bin == NULL)
+			bin = "./bin/dwmblocks-fast";
+		execl(bin, "dwmblocks-fast", "-p", (char *)NULL);
 		execlp("dwmblocks-fast", "dwmblocks-fast", "-p", (char *)NULL);
 		_Exit(127);
 	}

@@ -223,7 +223,7 @@ b_gpu_cleanup(void)
  *   Writes stderr; shuts down NVML and frees memory.
  * @par Threading and Reentrancy:
  *   Main-loop error path only.
- * @note Used through `DIE_DO(b_gpu_err())`; `assert(0)` follows in debug builds.
+ * @note Used through `DIE_DO(b_gpu_err())`; `B_ASSERT(0)` follows in debug builds.
  * @param void No parameters.
  */
 

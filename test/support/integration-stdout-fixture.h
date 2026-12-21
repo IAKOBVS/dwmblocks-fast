@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: ISC */
 /* tests/test-integration-stdout.c — end-to-end stdout status-line contract.
  *
- * NDEBUG makes DIE's assert a no-op; TEST makes the mainloop run one pass.
+ * DIE_ASSERT_DISABLED makes DIE's assert a no-op; TEST makes the mainloop run one pass.
  *
  * Build: cc -D_GNU_SOURCE -o tests/test-integration-stdout-bin tests/test-integration-stdout.c -lX11
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"

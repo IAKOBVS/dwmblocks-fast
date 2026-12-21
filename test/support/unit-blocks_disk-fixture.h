@@ -10,7 +10,7 @@
  * spec_b_write_disk_usage_percent
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #include "test-support.h"
 #include "test-fs-mocks.h"
 

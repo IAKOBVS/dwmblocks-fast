@@ -10,7 +10,7 @@
  * spec_fd_ram
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #include "test-support.h"
 #include "test-fs-mocks.h"
 

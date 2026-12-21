@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 /* tests/test-main.c — argument parsing, init/loop/cleanup, and failure paths.
  *
- * NDEBUG makes DIE's assert a no-op; TEST makes the mainloop run one pass.
+ * DIE_ASSERT_DISABLED makes DIE's assert a no-op; TEST makes the mainloop run one pass.
  *
  * Build: cc -D_GNU_SOURCE -o tests/test-main-bin tests/test-main.c -lX11
  */
@@ -12,7 +12,7 @@
  * spec_g_write_dst
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"

@@ -7,6 +7,9 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 extern int test_nfail;
 
@@ -77,6 +80,24 @@ test_gcov_abort_install(void)
 	       test_nfail ? "FAIL" : "PASS", test_nfail,                          \
 	       test_nfail == 1 ? "" : "s");                                       \
 	fflush(stdout);                                                            \
+} while (0)
+
+/* Run a statement in a forked child and require that it dies from abort().
+ * Used for B_ASSERT precondition failures: the assertion must not be
+ * weakened, but its failing branch still needs coverage.  The child flushes
+ * gcov counters first so coverage builds record the executed branches. */
+#define TEST_EXPECT_ABORT(label, ...) do {                                      \
+	const pid_t test_abort_pid_ = fork();                                      \
+	if (test_abort_pid_ == 0) {                                                \
+		test_gcov_abort_install();                                            \
+		__VA_ARGS__;                                                         \
+		_exit(0);                                                            \
+	}                                                                         \
+	int test_abort_status_ = 0;                                                \
+	waitpid(test_abort_pid_, &test_abort_status_, 0);                          \
+	TEST_CHECK(WIFSIGNALED(test_abort_status_) &&                              \
+	               WTERMSIG(test_abort_status_) == SIGABRT,                    \
+	           (label));                                                      \
 } while (0)
 
 #endif /* TEST_SUPPORT_H */

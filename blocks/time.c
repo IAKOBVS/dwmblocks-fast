@@ -144,6 +144,8 @@ b_read_time(void)
 char *
 b_write_time(char *dst, unsigned int dst_size, const char *unused, unsigned short *interval)
 {
+	B_ASSERT(dst != NULL);
+	B_ASSERT(interval != NULL);
 	const struct tm *tm = b_read_time();
 	if (unlikely(tm == NULL))
 		DIE(return NULL);

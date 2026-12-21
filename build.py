@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import os
 import re
 import shlex
@@ -10,14 +11,16 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TypeVar
+from typing import TypeVar, TypedDict, cast
 
 BASE_CFLAGS: str = (
     "-g -O2 -flto -Wpedantic -pedantic -Wall -Wextra -Wuninitialized "
     "-Wshadow -Warray-bounds -Wnull-dereference -Wformat -Wunused -Wwrite-strings"
 )
+RELEASE_CFLAGS: str = ""
+TEST_CFLAGS: str = "-DENABLE_ASSERTS"
 BLOCK_SOURCES: tuple[str, ...] = (
     "blocks/cat.c",
     "blocks/time.c",
@@ -78,8 +81,18 @@ TEST_INCLUDE_FLAGS: str = "-I . -I test/include"
 TEST_BUILD_DIR: str = "test/build"
 GENERATED_DIR: str = "test/build/generated"
 COVERAGE_BUILD_DIR: str = "test/build/coverage"
-COVERAGE_CFLAGS: str = "-O0 -g --coverage -DCOVERAGE=1 -ffunction-sections -fdata-sections"
+COVERAGE_CFLAGS: str = "-O0 -g -DENABLE_ASSERTS --coverage -DCOVERAGE=1 -ffunction-sections -fdata-sections"
 COVERAGE_LDFLAGS_EXTRA: str = "-Wl,--gc-sections"
+COVERAGE_EXIT_FLUSH_SOURCE: str = "test/support/coverage-exit-flush.c"
+COVERAGE_CHILD_BIN_ENV: str = "DWM_BLOCKS_FAST_BIN"
+GCOVR_TRACEFILE_FORMAT_VERSION: str = "0.14"
+SANITIZER_BUILD_DIR: str = "test/build/asan-ubsan"
+SANITIZER_CFLAGS: str = (
+    "-O1 -g -DENABLE_ASSERTS -fno-omit-frame-pointer -fsanitize=address,undefined "
+    "-ffunction-sections -fdata-sections"
+)
+SANITIZER_LDFLAGS_EXTRA: str = "-Wl,--gc-sections"
+CLANG_TIDY_CHECKS: str = "-*,clang-analyzer-*"
 COVERAGE_FILTERS: tuple[str, ...] = (
     r"dwmblocks-fast\.c$",
     r"dwmblocks-fast\.h$",
@@ -94,6 +107,7 @@ SPEC_EXEMPTIONS: Mapping[str, str] = {
     "spec_ASSERT_FUNC": "compiler-provided assert macro; no runtime entity",
     "spec_ATTR_INLINE": "compiler attribute fallback; no runtime entity",
     "spec_ATTR_MAYBE_UNUSED": "compiler attribute fallback; no runtime entity",
+    "spec_B_ASSERT": "assert wrapper; the disabled path is compile-time and the abort path mirrors tested DIE aborts",
     "spec_DBG": "debug-only macro compiled out of test binaries",
     "spec_DIE_DO": "internal fatal-error macro; DIE abort paths are tested",
     "spec_HAS_ATTRIBUTE": "preprocessor capability probe",
@@ -253,6 +267,8 @@ def _command_names() -> tuple[str, ...]:
         "bench-blocks",
         "typecheck",
         "coverage",
+        "safety",
+        "asan-ubsan",
     )
 
 
@@ -554,6 +570,7 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         "cppflags = " + config.cppflags,
         "cflags = " + config.cflags,
         "compile_cflags = " + config.compile_cflags,
+        "release_cflags = " + RELEASE_CFLAGS,
         "ldflags = " + config.ldflags,
         "ldflags_rt = -lrt",
         f"testincludeflags = {TEST_INCLUDE_FLAGS}",
@@ -574,23 +591,23 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         "  generator = 1",
         "",
         "rule cc_obj",
-        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags $testincludeflags -c $src -o $out",
+        "  command = $cc_launcher $cc -MMD -MP -MT $out -MF $out.d $compile_cflags $release_cflags $cppflags $testincludeflags -c $src -o $out",
         "  depfile = $out.d",
         "  deps = gcc",
         "  description = CC $out",
         "",
         "rule cc_obj_test",
-        "  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $compile_cflags $cppflags $testincludeflags -c $src -o $out",
+        f"  command = $cc_launcher $cc -DTEST=1 -MMD -MP -MT $out -MF $out.d $compile_cflags {TEST_CFLAGS} $cppflags $testincludeflags -c $src -o $out",
         "  depfile = $out.d",
         "  deps = gcc",
         "  description = CC $out",
         "",
         "rule link",
-        "  command = mkdir -p $outdir && $link_launcher $cc $cflags $cppflags $testincludeflags $in -o $out $ldflags $ldflags_extra && $post_link",
+        "  command = mkdir -p $outdir && $link_launcher $cc $cflags $test_cflags $cppflags $testincludeflags $in -o $out $ldflags $ldflags_extra && $post_link",
         "  description = LINK $out",
         "",
         "rule link_bench",
-        "  command = mkdir -p $test_build_dir && $cc $cflags $cppflags $testincludeflags $in -o $out",
+        "  command = mkdir -p $test_build_dir && $cc $cflags $release_cflags $cppflags $testincludeflags $in -o $out",
         "  description = LINK $out",
         "",
         "rule generate_cpu_temp",
@@ -655,12 +672,14 @@ def _ninja_lines(ctx: CommandContext, config: ResolvedConfig) -> list[str]:
         line_inputs = " ".join((spec.source, *spec.link_inputs))
         lines.append(f"build {spec.binary}: link {line_inputs} | {header_deps}")
         lines.append(f"  outdir = {TEST_BUILD_DIR}")
+        lines.append(f"  test_cflags = {TEST_CFLAGS}")
         if spec.ldflags:
             lines.append(f"  ldflags = {spec.ldflags}")
     lines.extend(
         [
             f"build {TEST_BUILD_DIR}/check-bin: link test.o {block_link} | {header_deps}",
             f"  outdir = {TEST_BUILD_DIR}",
+            f"  test_cflags = {TEST_CFLAGS}",
             f"  post_link = command -v setcap >/dev/null 2>&1 && sudo -n setcap cap_dac_read_search+ep {TEST_BUILD_DIR}/check-bin 2>/dev/null || true",
         ]
     )
@@ -1181,10 +1200,35 @@ def _coverage_ninja_lines(config: ResolvedConfig) -> list[str]:
         lines.extend(
             [f"build {obj}: cc_cov {source} {header_deps}", f"  src = {source}"]
         )
-    binaries: list[str] = []
+    # The child engine is intentionally not instrumented: the integration test
+    # TUs already cover dwmblocks-fast.c, and a second CFG for the same source
+    # would only duplicate branches in the gcovr merge. Block objects stay
+    # instrumented so the exec'd child contributes their real coverage.
+    engine_obj = _coverage_obj("dwmblocks-fast.c")
+    flush_obj = _coverage_obj(COVERAGE_EXIT_FLUSH_SOURCE)
+    engine_cflags = " ".join(
+        part for part in COVERAGE_CFLAGS.split() if part != "--coverage"
+    )
+    lines.extend(
+        [
+            f"build {engine_obj}: cc_cov dwmblocks-fast.c {header_deps}",
+            "  src = dwmblocks-fast.c",
+            f"  covflags = {engine_cflags}",
+            f"build {flush_obj}: cc_cov {COVERAGE_EXIT_FLUSH_SOURCE} {header_deps}",
+            f"  src = {COVERAGE_EXIT_FLUSH_SOURCE}",
+        ]
+    )
+    child_bin = f"{COVERAGE_BUILD_DIR}/dwmblocks-fast-bin"
+    child_inputs = " ".join(
+        [
+            engine_obj,
+            flush_obj,
+            *(_coverage_obj(source) for source in (*BLOCK_SOURCES, *REQ_SOURCES)),
+        ]
+    )
+    lines.append(f"build {child_bin}: link_cov {child_inputs} | {header_deps}")
+    binaries: list[str] = [child_bin]
     for spec in config.tests:
-        if not spec.name.startswith("unit-"):
-            continue
         obj = f"{COVERAGE_BUILD_DIR}/{spec.name}.o"
         binary = f"{COVERAGE_BUILD_DIR}/{spec.name}-bin"
         binaries.append(binary)
@@ -1199,6 +1243,229 @@ def _coverage_ninja_lines(config: ResolvedConfig) -> list[str]:
             lines.append(f"  ldflags = {spec.ldflags}")
     lines.append("build coverage: phony " + " ".join(binaries))
     return lines
+
+
+class _GcovBranch(TypedDict, total=False):
+    count: int
+    fallthrough: bool
+    throw: bool
+
+
+class _GcovLine(TypedDict, total=False):
+    line_number: int
+    function_name: str
+    count: int
+    branches: list[_GcovBranch]
+
+
+class _GcovFunction(TypedDict, total=False):
+    name: str
+    demangled_name: str
+    lineno: int
+    execution_count: int
+    blocks_percent: int
+
+
+class _GcovFile(TypedDict, total=False):
+    file: str
+    lines: list[_GcovLine]
+    functions: list[_GcovFunction]
+
+
+class _GcovJson(TypedDict):
+    files: list[_GcovFile]
+
+
+@dataclass
+class _CoverageBranchData:
+    count: int = 0
+    fallthrough: bool = False
+    throw: bool = False
+
+
+@dataclass
+class _CoverageLineData:
+    count: int = 0
+    function_name: str | None = None
+    branches: list[_CoverageBranchData] = field(default_factory=list)
+
+
+@dataclass
+class _CoverageFunctionData:
+    name: str
+    demangled_name: str | None = None
+    lineno: int | None = None
+    execution_count: int = 0
+    blocks_percent: int = 0
+
+
+@dataclass
+class _CoverageFileData:
+    lines: dict[int, _CoverageLineData] = field(default_factory=dict)
+    functions: dict[str, _CoverageFunctionData] = field(default_factory=dict)
+
+
+def _coverage_source_path(raw: str, root: Path) -> str | None:
+    path = Path(raw)
+    if path.is_absolute():
+        try:
+            path = path.relative_to(root)
+        except ValueError:
+            return None
+        return path.as_posix()
+    normalized = Path(os.path.normpath(raw))
+    if normalized.parts and normalized.parts[0] == "..":
+        return None
+    return normalized.as_posix()
+
+
+def _gcov_json(ctx: CommandContext, gcno: Path) -> _GcovJson:
+    try:
+        completed = subprocess.run(
+            (
+                "gcov",
+                "-j",
+                "-t",
+                "-b",
+                "-c",
+                "-o",
+                gcno.parent.as_posix(),
+                gcno.as_posix(),
+            ),
+            cwd=ctx.root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise BuildError(f"gcov not found: {exc}") from exc
+    if completed.returncode != 0:
+        source = gcno.relative_to(ctx.root).as_posix()
+        raise BuildError(f"gcov failed for {source}: {completed.stderr.strip()}")
+    return cast(_GcovJson, json.loads(completed.stdout))
+
+
+def _coverage_union_sources(
+    ctx: CommandContext, coverage_dir: Path
+) -> dict[str, _CoverageFileData]:
+    sources: dict[str, _CoverageFileData] = {}
+    for gcno in sorted(coverage_dir.rglob("*.gcno")):
+        data = _gcov_json(ctx, gcno)
+        for entry in data["files"]:
+            raw_source = entry.get("file")
+            if raw_source is None:
+                continue
+            source = _coverage_source_path(raw_source, ctx.root)
+            if source is None:
+                continue
+            file_data = sources.setdefault(source, _CoverageFileData())
+            for line_data in entry.get("lines", []):
+                lineno = line_data.get("line_number")
+                if lineno is None:
+                    continue
+                line = file_data.lines.setdefault(lineno, _CoverageLineData())
+                line.count = max(line.count, line_data.get("count") or 0)
+                function_name = line_data.get("function_name")
+                if function_name is not None:
+                    line.function_name = function_name
+                for index, branch_data in enumerate(line_data.get("branches", [])):
+                    while len(line.branches) <= index:
+                        line.branches.append(_CoverageBranchData())
+                    branch = line.branches[index]
+                    branch.count = max(branch.count, branch_data.get("count") or 0)
+                    branch.fallthrough = branch.fallthrough or bool(
+                        branch_data.get("fallthrough")
+                    )
+                    branch.throw = branch.throw or bool(branch_data.get("throw"))
+            for function_data in entry.get("functions", []):
+                name = function_data.get("name")
+                if name is None:
+                    continue
+                function = file_data.functions.setdefault(
+                    name,
+                    _CoverageFunctionData(
+                        name=name,
+                        demangled_name=function_data.get("demangled_name"),
+                        lineno=function_data.get("lineno"),
+                    ),
+                )
+                if function.lineno is None:
+                    function.lineno = function_data.get("lineno")
+                function.execution_count = max(
+                    function.execution_count,
+                    function_data.get("execution_count") or 0,
+                )
+                function.blocks_percent = max(
+                    function.blocks_percent,
+                    function_data.get("blocks_percent") or 0,
+                )
+    return sources
+
+
+def _coverage_function_name(function: _CoverageFunctionData) -> str:
+    return function.name
+
+
+def _coverage_tracefile(
+    sources: Mapping[str, _CoverageFileData], format_version: str
+) -> dict[str, object]:
+    files: list[dict[str, object]] = []
+    for source, file_data in sorted(sources.items()):
+        lines: list[dict[str, object]] = []
+        for lineno, line in sorted(file_data.lines.items()):
+            lines.append(
+                {
+                    "line_number": lineno,
+                    "function_name": line.function_name,
+                    "count": line.count,
+                    "branches": [
+                        {
+                            "branchno": index,
+                            "count": branch.count,
+                            "fallthrough": branch.fallthrough,
+                            "throw": branch.throw,
+                        }
+                        for index, branch in enumerate(line.branches)
+                    ],
+                }
+            )
+        functions: list[dict[str, object]] = []
+        for function in sorted(
+            file_data.functions.values(), key=_coverage_function_name
+        ):
+            function_lineno = function.lineno
+            if function_lineno is None:
+                function_lineno = next(
+                    (
+                        line_number
+                        for line_number, line in sorted(file_data.lines.items())
+                        if line.function_name == function.name
+                    ),
+                    None,
+                )
+            if function_lineno is None:
+                continue
+            functions.append(
+                {
+                    "name": function.name,
+                    "demangled_name": function.demangled_name,
+                    "lineno": function_lineno,
+                    "execution_count": function.execution_count,
+                    "blocks_percent": function.blocks_percent,
+                }
+            )
+        files.append({"file": source, "lines": lines, "functions": functions})
+    return {"gcovr/format_version": format_version, "files": files}
+
+
+def _coverage_union_tracefile(ctx: CommandContext, coverage_dir: Path) -> Path:
+    sources = _coverage_union_sources(ctx, coverage_dir)
+    tracefile = coverage_dir / "union.json"
+    tracefile.write_text(
+        json.dumps(_coverage_tracefile(sources, GCOVR_TRACEFILE_FORMAT_VERSION)),
+        encoding="utf-8",
+    )
+    return tracefile
 
 
 def _cmd_coverage(ctx: CommandContext, options: NoOptions) -> int:
@@ -1226,22 +1493,145 @@ def _cmd_coverage(ctx: CommandContext, options: NoOptions) -> int:
     )
     if ret != 0:
         return ret
+    child_bin = (ctx.root / COVERAGE_BUILD_DIR / "dwmblocks-fast-bin").as_posix()
     for spec in config.tests:
-        if not spec.name.startswith("unit-"):
-            continue
-        ret = _run(ctx, (f"./{COVERAGE_BUILD_DIR}/{spec.name}-bin",))
+        ret = _run(
+            ctx,
+            (
+                "env",
+                f"{COVERAGE_CHILD_BIN_ENV}={child_bin}",
+                f"./{COVERAGE_BUILD_DIR}/{spec.name}-bin",
+            ),
+        )
         if ret != 0:
             print(f"FAIL: {spec.name}")
             return ret
-    gcovr = shutil.which("gcovr")
-    if gcovr is None:
-        raise BuildError("gcovr not found; install gcovr to report coverage")
-    args: list[str] = [gcovr, "--root", ".", "--txt", "--txt-summary"]
+        print(f"PASS: {spec.name}")
+    tracefile = _coverage_union_tracefile(ctx, coverage_dir)
+    args: list[str] = [
+        gcovr,
+        "--root",
+        ".",
+        "--txt",
+        "--txt-summary",
+        "--add-tracefile",
+        tracefile.relative_to(ctx.root).as_posix(),
+    ]
     for pattern in COVERAGE_FILTERS:
         args.extend(("--filter", pattern))
     for pattern in COVERAGE_EXCLUDES:
         args.extend(("--exclude", pattern))
     return _run(ctx, tuple(args))
+
+
+def _sanitizer_obj(source: str) -> str:
+    return f"{SANITIZER_BUILD_DIR}/{_obj_path(source)}"
+
+
+def _sanitizer_ninja_lines(config: ResolvedConfig) -> list[str]:
+    header_deps = " ".join(HEADERS)
+    # LTO objects cannot be mixed into a sanitizer link, so drop -flto.
+    link_flags = " ".join(
+        part for part in config.ldflags.split() if not part.startswith("-flto")
+    )
+    lines = [
+        "ninja_required_version = 1.11",
+        f"cc = {shlex.quote(config.cc)}",
+        f"cppflags = {config.cppflags}",
+        f"sanflags = {SANITIZER_CFLAGS}",
+        f"testincludeflags = {TEST_INCLUDE_FLAGS}",
+        f"ldflags = {link_flags}",
+        f"sanldflags = {SANITIZER_LDFLAGS_EXTRA}",
+        "",
+        "rule cc_san",
+        "  command = $cc $sanflags $cppflags $testincludeflags -MMD -MP -MT $out -MF $out.d -c $src -o $out",
+        "  depfile = $out.d",
+        "  deps = gcc",
+        "  description = SAN-CC $out",
+        "",
+        "rule link_san",
+        "  command = $cc $sanflags $in -o $out $ldflags $sanldflags",
+        "  description = SAN-LINK $out",
+        "",
+    ]
+    for source in (*BLOCK_SOURCES, *REQ_SOURCES):
+        obj = _sanitizer_obj(source)
+        lines.extend(
+            [f"build {obj}: cc_san {source} {header_deps}", f"  src = {source}"]
+        )
+    binaries: list[str] = []
+    for spec in config.tests:
+        if not spec.name.startswith("unit-"):
+            continue
+        obj = f"{SANITIZER_BUILD_DIR}/{spec.name}.o"
+        binary = f"{SANITIZER_BUILD_DIR}/{spec.name}-bin"
+        binaries.append(binary)
+        lines.extend(
+            [f"build {obj}: cc_san {spec.source} {header_deps}", f"  src = {spec.source}"]
+        )
+        link_inputs = " ".join(
+            [obj, *(f"{SANITIZER_BUILD_DIR}/{path}" for path in spec.link_inputs)]
+        )
+        lines.append(f"build {binary}: link_san {link_inputs} | {header_deps}")
+        if spec.ldflags:
+            lines.append(f"  ldflags = {spec.ldflags}")
+    lines.append("build asan-ubsan: phony " + " ".join(binaries))
+    return lines
+
+
+def _cmd_safety(ctx: CommandContext, options: NoOptions) -> int:
+    clang_tidy = shutil.which("clang-tidy")
+    if clang_tidy is None:
+        raise BuildError(
+            "clang-tidy not found; install clang-tidy to run static analysis"
+        )
+    if not (ctx.root / "compile_commands.json").is_file():
+        raise BuildError(
+            "missing compile_commands.json; run 'python3 build.py generate' first"
+        )
+    sources = ("dwmblocks-fast.c", *BLOCK_SOURCES, *REQ_SOURCES)
+    return _run(
+        ctx,
+        (clang_tidy, "-p", ".", f"--checks={CLANG_TIDY_CHECKS}", *sources),
+    )
+
+
+def _cmd_asan_ubsan(ctx: CommandContext, options: NoOptions) -> int:
+    _validate_config(ctx)
+    config = _resolved_config(ctx)
+    build_dir = ctx.root / SANITIZER_BUILD_DIR
+    _remove_paths((build_dir,))
+    build_dir.mkdir(parents=True, exist_ok=True)
+    ninja_file = build_dir / "build.ninja"
+    ninja_file.write_text(
+        "\n".join(_sanitizer_ninja_lines(config)) + "\n", encoding="utf-8"
+    )
+    ret = _run(
+        ctx,
+        (
+            "ninja",
+            "-v",
+            "-f",
+            ninja_file.relative_to(ctx.root).as_posix(),
+            "asan-ubsan",
+        ),
+    )
+    if ret != 0:
+        return ret
+    failed: list[str] = []
+    for spec in config.tests:
+        if not spec.name.startswith("unit-"):
+            continue
+        ret = _run(ctx, (f"./{SANITIZER_BUILD_DIR}/{spec.name}-bin",))
+        if ret != 0:
+            failed.append(spec.name)
+            print(f"FAIL: {spec.name}")
+        else:
+            print(f"PASS: {spec.name}")
+    if failed:
+        print("asan-ubsan failures: " + " ".join(failed))
+        return 1
+    return 0
 
 
 def _cmd_bench(ctx: CommandContext, options: BenchOptions) -> int:
@@ -1334,6 +1724,8 @@ def _handlers() -> Mapping[str, Callable[[CommandContext, object], int]]:
         "bench-blocks": _run_bench,
         "typecheck": _run_no_options(_cmd_typecheck),
         "coverage": _run_no_options(_cmd_coverage),
+        "safety": _run_no_options(_cmd_safety),
+        "asan-ubsan": _run_no_options(_cmd_asan_ubsan),
     }
 
 

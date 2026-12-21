@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 /* tests/test-scheduler.c — scheduler, mainloop, and clock contracts.
  *
- * NDEBUG makes DIE's `assert(0)` a no-op so negative paths can be tested.
+ * DIE_ASSERT_DISABLED makes DIE's `assert(0)` a no-op so negative paths can be tested.
  * TEST makes g_status_mainloop run exactly one pass.
  *
  * Build: cc -D_GNU_SOURCE -o tests/test-scheduler-bin tests/test-scheduler.c
@@ -18,7 +18,7 @@
  * spec_g_ticks_advance spec_g_time spec_g_wake_min
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
@@ -84,6 +84,8 @@ engine_init(void)
 	test_sched_write_fail = 0;
 	test_sched_write_silent = 0;
 	x11_reset();
+	g_dpy = test_x11_fake_display;
+	g_win_root = test_x11_fake_root;
 	clock_reset(0);
 }
 

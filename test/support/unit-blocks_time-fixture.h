@@ -6,7 +6,7 @@
 
 /* spec_g_tm_block: cached tm storage is used by the deterministic writers. */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
 

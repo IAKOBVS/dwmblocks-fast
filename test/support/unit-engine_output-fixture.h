@@ -12,7 +12,7 @@
  * spec_g_win_root spec_g_write_dst spec_g_write_ty
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
@@ -76,6 +76,8 @@ output_reset(void)
 	test_engine_reset();
 	g_getcmds_init();
 	g_write_dst = G_WRITE_STATUSBAR;
+	g_dpy = test_x11_fake_display;
+	g_win_root = test_x11_fake_root;
 	errno = 0;
 }
 

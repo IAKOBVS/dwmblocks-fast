@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 /* tests/test-signals.c — production signal handler/init contracts.
  *
- * NDEBUG makes DIE's `assert(0)` a no-op so negative paths can be tested.
+ * DIE_ASSERT_DISABLED makes DIE's `assert(0)` a no-op so negative paths can be tested.
  *
  * Build: cc -D_GNU_SOURCE -o tests/test-signals-bin tests/test-signals.c -lX11
  */
@@ -11,7 +11,7 @@
  * spec_g_signal_mask spec_sigset_empty spec_sigset_rt
  */
 
-#define NDEBUG 1
+#define DIE_ASSERT_DISABLED 1
 #define TEST 1
 #define _GNU_SOURCE 1
 #include "test-support.h"
