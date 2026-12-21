@@ -1249,6 +1249,8 @@ class _GcovBranch(TypedDict, total=False):
     count: int
     fallthrough: bool
     throw: bool
+    source_block_id: int
+    destination_block_id: int
 
 
 class _GcovLine(TypedDict, total=False):
@@ -1287,7 +1289,9 @@ class _CoverageBranchData:
 class _CoverageLineData:
     count: int = 0
     function_name: str | None = None
-    branches: list[_CoverageBranchData] = field(default_factory=list)
+    branches: dict[tuple[int, int], _CoverageBranchData] = field(
+        default_factory=dict
+    )
 
 
 @dataclass
@@ -1345,6 +1349,19 @@ def _gcov_json(ctx: CommandContext, gcno: Path) -> _GcovJson:
     return cast(_GcovJson, json.loads(completed.stdout))
 
 
+def _coverage_branch_key(branch_data: _GcovBranch, index: int) -> tuple[int, int]:
+    # Branch identity is the CFG edge, not the position in gcov's list: the
+    # same source file compiled into several TUs can have different branch
+    # orderings/counts, and positional max() then credits one edge with
+    # another's execution. Older gcov JSON lacks block ids; fall back to the
+    # position so those inputs still merge deterministically.
+    source = branch_data.get("source_block_id")
+    destination = branch_data.get("destination_block_id")
+    if source is None or destination is None:
+        return (-1, index)
+    return (source, destination)
+
+
 def _coverage_union_sources(
     ctx: CommandContext, coverage_dir: Path
 ) -> dict[str, _CoverageFileData]:
@@ -1369,9 +1386,8 @@ def _coverage_union_sources(
                 if function_name is not None:
                     line.function_name = function_name
                 for index, branch_data in enumerate(line_data.get("branches", [])):
-                    while len(line.branches) <= index:
-                        line.branches.append(_CoverageBranchData())
-                    branch = line.branches[index]
+                    key = _coverage_branch_key(branch_data, index)
+                    branch = line.branches.setdefault(key, _CoverageBranchData())
                     branch.count = max(branch.count, branch_data.get("count") or 0)
                     branch.fallthrough = branch.fallthrough or bool(
                         branch_data.get("fallthrough")
@@ -1425,7 +1441,9 @@ def _coverage_tracefile(
                             "fallthrough": branch.fallthrough,
                             "throw": branch.throw,
                         }
-                        for index, branch in enumerate(line.branches)
+                        for index, branch in enumerate(
+                            line.branches[key] for key in sorted(line.branches)
+                        )
                     ],
                 }
             )

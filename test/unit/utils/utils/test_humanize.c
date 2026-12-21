@@ -23,4 +23,7 @@ static void case_test_humanize_test_utils_test_humanize(void){
 	size = 512;
 	TEST_CHECK_EQ(u_humanize(&size), '\0', "below KiB has no unit");
 	TEST_CHECK_EQ(size, 512ULL, "below KiB leaves size unchanged");
+	size = ULLONG_MAX;
+	TEST_CHECK_EQ(u_humanize(&size), 'E', "ULLONG_MAX selects exa");
+	TEST_CHECK_EQ(size, ULLONG_MAX / U_EIB, "ULLONG_MAX scales by EiB");
 }

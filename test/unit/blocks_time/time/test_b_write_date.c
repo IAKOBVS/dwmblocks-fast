@@ -40,4 +40,29 @@ static void case_test_b_write_date_test_blocks_time_test_b_write_date(void){
 	errno = EIO;
 	TEST_CHECK(b_write_date(dst, sizeof(dst), NULL, &interval) == NULL,
 	           "reader failure with errno returns NULL via DIE");
+
+	static const char *const day_prefix[] = {
+		"Sun, ", "Mon, ", "Tue, ", "Wed, ", "Thu, ", "Fri, ", "Sat, ",
+	};
+	static const char *const mon_part[] = {
+		"Jan ", "Feb ", "Mar ", "Apr ", "May ", "Jun ",
+		"Jul ", "Aug ", "Sep ", "Oct ", "Nov ", "Dec ",
+	};
+	for (int mon = 0; mon < 12; ++mon) {
+		for (int wday = 0; wday < 7; ++wday) {
+			time_reset();
+			test_time_gm_tm.tm_mday = 1;
+			test_time_gm_tm.tm_mon = mon;
+			test_time_gm_tm.tm_wday = wday;
+			test_time_gm_tm.tm_year = 126;
+			char *row_end = b_write_date(dst, sizeof(dst), NULL, &interval);
+			TEST_CHECK(row_end != NULL, "date renderer returns end pointer");
+			TEST_CHECK(strncmp(dst, day_prefix[wday], 5) == 0,
+			           "weekday index maps in range");
+			TEST_CHECK(strstr(dst, mon_part[mon]) != NULL,
+			           "month index maps in range");
+			TEST_CHECK(row_end == dst + strlen(dst),
+			           "end pointer after date text");
+		}
+	}
 }
