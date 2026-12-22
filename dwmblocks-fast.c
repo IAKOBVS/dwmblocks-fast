@@ -892,6 +892,7 @@ b_init(void)
 		B_FUNC(i) = g_blocks[i].func;
 		B_ARG(i) = g_blocks[i].arg;
 		B_TOSTATUS(i) = g_blocks[i].internal_tostatus_idx;
+		B_ASSERT(B_TOSTATUS(i) < LEN(g_statusblocks));
 		B_PAD_LEFT(B_TOSTATUS(i)) = g_blocks[i].pad_left;
 		B_PAD_RIGHT(B_TOSTATUS(i)) = g_blocks[i].pad_right;
 		B_SIGNAL(i) = g_blocks[i].signal;
@@ -1001,6 +1002,7 @@ g_internal_getcmds(int use_signal, unsigned int signal)
 		if (unlikely(tmp_addr < tmp_base || tmp_addr - tmp_base >= sizeof(tmp)))
 			DIE(return -1);
 		const unsigned int tmp_len = (unsigned int)(tmp_addr - tmp_base);
+		B_ASSERT(tmp_len < G_STATUSBLOCKLEN);
 		const unsigned char sti = B_TOSTATUS(i);
 		/* Accumulate: any length change this pass must force the
 		 * slow path. */
@@ -1133,7 +1135,7 @@ g_sig_block(void)
  * @pre b_init populated `b_signals`; sigset_rt/sigset_empty are writable.
  * @return 0 on success; -1 after DIE on any failure or out-of-range signal.
  * @post Handlers installed for RT dummies, block signals, SIGTERM/SIGINT/SIGHUP;
- *       sigset_rt blocked in the calling thread.
+ *       SIGPIPE ignored; sigset_rt blocked in the calling thread.
  *
  * @par Side Effects:
  *   Changes process signal dispositions and thread mask; may print to stderr.
@@ -1150,6 +1152,10 @@ g_init_signals(void)
 	if (unlikely(sigemptyset(&sigset_rt)) == -1)
 		DIE(return -1);
 	if (unlikely(sigemptyset(&sigset_empty)) == -1)
+		DIE(return -1);
+	/* A closed stdout/stderr consumer must not kill the bar from
+	 * inside write(); the write fails with EPIPE instead. */
+	if (unlikely(g_sigaction(SIGPIPE, SIG_IGN) == -1))
 		DIE(return -1);
 	/* Initialize RT signals. */
 #if HAVE_RT_SIGNALS
@@ -1211,33 +1217,44 @@ g_init_signals(void)
 static char *
 g_status_get(char *dst)
 {
+	B_ASSERT(dst == g_status_str);
+	B_ASSERT(g_status_start_idx < LEN(g_statusblocks));
 	dst += S_LEN(G_STATUS_PAD_LEFT);
 	char *start = dst;
 	/* Skip things we don't need to update. */
+	B_ASSERT(g_status_idx[g_status_start_idx] < G_STATUSLEN);
 	dst += g_status_idx[g_status_start_idx];
 	/* Slow path: multiple bars need to be updated, or there is length change. */
 	if (g_status_changed_len || g_status_changed != 1) {
 		for (unsigned int i = g_status_start_idx; i < LEN(g_statusblocks); ++i) {
 			g_status_idx[i] = dst - start;
+			B_ASSERT(g_status_idx[i] < G_STATUSLEN);
 			if (B_STATUSBLOCKS_LEN(i)) {
+				B_ASSERT(B_STATUSBLOCKS_LEN(i) <= G_STATUSBLOCKLEN);
 				dst = u_stpcpy(dst, B_PAD_LEFT(i));
 				dst = u_mempcpy(dst, g_statusblocks[i], B_STATUSBLOCKS_LEN(i));
 				dst = u_stpcpy(dst, B_PAD_RIGHT(i));
+				B_ASSERT((size_t)(dst - g_status_str) < G_STATUSLEN);
 				DBG(fprintf(stderr, "%s:%d:%s: Printing pad_left: %s\n", __FILE__, __LINE__, ASSERT_FUNC, B_PAD_LEFT(i)));
 				DBG(fprintf(stderr, "%s:%d:%s: Printing g_statusblocks[%d]: %s\n", __FILE__, __LINE__, ASSERT_FUNC, i, g_statusblocks[i]));
 				DBG(fprintf(stderr, "%s:%d:%s: Printing pad_right: %s\n", __FILE__, __LINE__, ASSERT_FUNC, B_PAD_RIGHT(i)));
 			}
 		}
 		dst = u_stpcpy_len(dst, S_LITERAL(G_STATUS_PAD_RIGHT));
+		B_ASSERT((size_t)(dst - g_status_str) < G_STATUSLEN);
 	} else {
 		/* Fast path: only one bar needs to be updated and no length change. */
 		if (B_STATUSBLOCKS_LEN(g_status_start_idx)) {
+			B_ASSERT(B_STATUSBLOCKS_LEN(g_status_start_idx) <= G_STATUSBLOCKLEN);
+			B_ASSERT(g_status_str_len < G_STATUSLEN);
+			B_ASSERT((size_t)(dst - g_status_str) + strlen(B_PAD_LEFT(g_status_start_idx)) + B_STATUSBLOCKS_LEN(g_status_start_idx) < G_STATUSLEN);
 			memcpy(dst + strlen(B_PAD_LEFT(g_status_start_idx)), g_statusblocks[g_status_start_idx], B_STATUSBLOCKS_LEN(g_status_start_idx));
 			dst = g_status_str + g_status_str_len;
 			DBG(fprintf(stderr, "%s:%d:%s: Printing g_statusblocks[%d]: %s\n", __FILE__, __LINE__, ASSERT_FUNC, g_status_start_idx, g_statusblocks[g_status_start_idx]));
 		}
 	}
 	g_status_start_idx = (unsigned int)-1;
+	B_ASSERT(dst >= g_status_str && (size_t)(dst - g_status_str) < G_STATUSLEN);
 	return dst;
 }
 
@@ -1512,7 +1529,8 @@ g_status_write_x11(const char *status, int status_len)
  * @pre `status` writable for `status_len + 1` bytes; stdout open.
  * @param status Mutable composed status buffer.
  * @param status_len Byte count before the newline.
- * @return 0 on a full write; -1 after DIE on a short or failed write.
+ * @return 0 on a full write; 1 when the stdout consumer is gone (EPIPE);
+ *         -1 after DIE on a short or failed write.
  * @post One newline-terminated line written to fd 1; buffer terminator replaced.
  *
  * @par Side Effects:
@@ -1525,8 +1543,15 @@ g_status_write_x11(const char *status, int status_len)
 static int
 g_status_write_stdout(char *status, int status_len)
 {
+	B_ASSERT(status_len >= 0);
+	B_ASSERT((size_t)status_len < G_STATUSLEN);
 	status[status_len++] = '\n';
 	ssize_t ret = write(STDOUT_FILENO, status, (unsigned int)status_len);
+	if (unlikely(ret == -1)) {
+		if (errno == EPIPE)
+			return 1; /* consumer exited; exit quietly */
+		DIE(return -1);
+	}
 	if (unlikely(ret != status_len))
 		DIE(return -1);
 	return 0;
@@ -1538,7 +1563,8 @@ g_status_write_stdout(char *status, int status_len)
  *
  * @pre `g_status_changed != 0`; `status == g_status_str`; g_write_dst initialized.
  * @param status Status buffer to compose and publish.
- * @return 0 on success; -1 after DIE on a stdout failure.
+ * @return 0 on success; 1 when the stdout consumer is gone; -1 after DIE on a
+ *         stdout failure.
  * @post Status published; g_status_str_len set; g_status_changed/g_status_changed_len cleared.
  *
  * @par Side Effects:
@@ -1554,16 +1580,22 @@ g_status_write(char *status)
 {
 	/* TODO: optimize stdout path, use writev from uio.h.  */
 	const char *end = g_status_get(status);
+	B_ASSERT(end >= status);
+	B_ASSERT((size_t)(end - status) < G_STATUSLEN);
 	switch (g_write_dst) {
 #ifdef USE_X11
 	case G_WRITE_STATUSBAR:
 		g_status_write_x11(status, end - status);
 		break;
 #endif
-	case G_WRITE_STDOUT:
-		if (unlikely(g_status_write_stdout(status, end - status) == -1))
+	case G_WRITE_STDOUT: {
+		const int wret = g_status_write_stdout(status, end - status);
+		if (unlikely(wret == -1))
 			DIE(return -1);
+		if (unlikely(wret == 1))
+			return 1;
 		break;
+	}
 	}
 	g_status_str_len = end - status;
 	g_status_changed = 0;
@@ -1718,9 +1750,13 @@ g_status_mainloop(void)
 				DIE(return -1);
 		}
 		g_sched_ns = g_next_deadline();
-		if (g_status_changed)
-			if (unlikely(g_status_write(g_status_str) == -1))
+		if (g_status_changed) {
+			const int wret = g_status_write(g_status_str);
+			if (unlikely(wret == -1))
 				DIE(return -1);
+			if (unlikely(wret == 1))
+				return 0; /* stdout consumer is gone */
+		}
 #ifdef TEST
 		return 0;
 #endif

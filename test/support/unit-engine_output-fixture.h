@@ -18,17 +18,23 @@
 #include "test-support.h"
 #include "test-x11-mock.h"
 
+#include <errno.h>
 #include <unistd.h>
 
 static __attribute__((unused)) char test_output_captured[4096];
 static __attribute__((unused)) size_t test_output_captured_len;
 static __attribute__((unused)) int test_output_short_write;
+static __attribute__((unused)) int test_output_write_errno;
 
 #define write test_output_write
 
 ssize_t
 test_output_write(int fd, const void *buf, size_t count)
 {
+	if (test_output_write_errno) {
+		errno = test_output_write_errno;
+		return -1;
+	}
 	if (fd != STDOUT_FILENO) {
 		if (test_output_short_write && count > 0)
 			return (ssize_t)(count - 1);
@@ -72,6 +78,7 @@ output_reset(void)
 	test_output_captured[0] = '\0';
 	test_output_captured_len = 0;
 	test_output_short_write = 0;
+	test_output_write_errno = 0;
 	x11_reset();
 	test_engine_reset();
 	g_getcmds_init();

@@ -29,22 +29,41 @@
 static __attribute__((unused)) int test_main_sigaction_calls;
 static __attribute__((unused)) int test_main_sigaction_fail;
 static __attribute__((unused)) int test_main_sigaction_silent;
+static __attribute__((unused)) int test_main_sigpipe_ignored;
 
 #define sigaction(sig, act, old) test_main_sigaction((sig), (act), (old))
 
 int
 test_main_sigaction(int sig, const struct sigaction *act, struct sigaction *old)
 {
-	(void)sig;
-	(void)act;
 	(void)old;
 	++test_main_sigaction_calls;
+	if (sig == SIGPIPE && act && act->sa_handler == SIG_IGN)
+		test_main_sigpipe_ignored = 1;
 	if (test_main_sigaction_fail) {
 		if (!test_main_sigaction_silent)
 			errno = EINVAL;
 		return -1;
 	}
 	return 0;
+}
+
+static __attribute__((unused)) ssize_t test_main_write_ret = -2;
+static __attribute__((unused)) int test_main_write_errno;
+static __attribute__((unused)) int test_main_write_calls;
+static ssize_t (*const test_main_real_write)(int, const void *, size_t) = write;
+
+#define write test_main_write
+
+ssize_t
+test_main_write(int fd, const void *buf, size_t count)
+{
+	++test_main_write_calls;
+	if (test_main_write_ret != -2) {
+		errno = test_main_write_errno;
+		return test_main_write_ret;
+	}
+	return test_main_real_write(fd, buf, count);
 }
 
 static __attribute__((unused)) int test_main_access_silent;
@@ -98,6 +117,7 @@ test_main_globfree(glob_t *pglob)
 #define main production_main
 #include "dwmblocks-fast.c"
 #undef main
+#undef write
 #include "test-engine-stubs.h"
 
 static __attribute__((unused)) void
@@ -123,6 +143,10 @@ main_reset(void)
 	test_main_sigaction_calls = 0;
 	test_main_sigaction_fail = 0;
 	test_main_sigaction_silent = 0;
+	test_main_sigpipe_ignored = 0;
+	test_main_write_ret = -2;
+	test_main_write_errno = 0;
+	test_main_write_calls = 0;
 	test_main_access_silent = 0;
 	test_main_access_ret = -1;
 	test_main_glob_result = NULL;

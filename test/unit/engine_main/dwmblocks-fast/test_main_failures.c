@@ -44,6 +44,7 @@ static void case_test_main_failures_test_main_test_main_failures(void){
 	test_main_glob_ret = GLOB_NOMATCH;
 	TEST_CHECK_EQ(production_main(1, argv), EXIT_FAILURE,
 	              "unresolvable sysfs path fails init");
+	TEST_CHECK_EQ(test_main_globfree_count, 1, "glob storage freed on no match");
 
 	main_reset();
 	g_blocks[0].arg = (char *)"/sys/devices/platform/x/hwmon/hwmon0/temp1_input";
@@ -52,6 +53,7 @@ static void case_test_main_failures_test_main_test_main_failures(void){
 	errno = 0;
 	TEST_CHECK_EQ(production_main(1, argv), EXIT_FAILURE,
 	              "unresolvable sysfs path without errno fails init");
+	TEST_CHECK_EQ(test_main_globfree_count, 1, "glob storage freed without errno");
 
 	main_reset();
 	g_blocks[0].arg = (char *)"/sys/devices/platform/x/hwmon/hwmon0/temp1_input";

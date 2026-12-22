@@ -33,4 +33,11 @@ static void case_test_status_write_test_output_test_status_write(void){
 	TEST_CHECK_EQ(g_status_write(g_status_str), -1, "sink failure propagates");
 	TEST_CHECK(g_status_changed != 0, "change count preserved on failure");
 	TEST_CHECK(g_status_changed_len != 0, "length-change count preserved on failure");
+
+	output_reset();
+	g_write_dst = G_WRITE_STDOUT;
+	setup_single_row("GONE");
+	test_output_write_errno = EPIPE;
+	TEST_CHECK_EQ(g_status_write(g_status_str), 1, "EPIPE reports a dead consumer");
+	TEST_CHECK_EQ(test_output_captured_len, 0, "no bytes captured on EPIPE");
 }

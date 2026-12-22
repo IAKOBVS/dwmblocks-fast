@@ -9,5 +9,6 @@ static void case_test_main_default_test_main_test_main_default(void){
 	TEST_CHECK_EQ(test_x11_change_count, 1, "status published once");
 	TEST_CHECK_EQ(test_x11_flush_count, 1, "display flushed once");
 	TEST_CHECK(test_main_sigaction_calls >= 3, "core signal handlers installed");
+	TEST_CHECK(test_main_sigpipe_ignored, "SIGPIPE ignored");
 	TEST_CHECK_EQ(test_x11_close_count, 1, "display closed on success");
 }

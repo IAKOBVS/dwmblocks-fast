@@ -18,16 +18,19 @@
 #include <unistd.h>
 
 static __attribute__((unused)) int test_stdout_sigaction_calls;
+static __attribute__((unused)) int test_stdout_sigpipe_ignored;
+static int (*const test_stdout_real_sigaction)(int, const struct sigaction *, struct sigaction *) = sigaction;
 
 #define sigaction(sig, act, old) test_stdout_sigaction((sig), (act), (old))
 
 int
 test_stdout_sigaction(int sig, const struct sigaction *act, struct sigaction *old)
 {
-	(void)sig;
-	(void)act;
-	(void)old;
 	++test_stdout_sigaction_calls;
+	if (sig == SIGPIPE && act && act->sa_handler == SIG_IGN) {
+		test_stdout_sigpipe_ignored = 1;
+		return test_stdout_real_sigaction(sig, act, old);
+	}
 	return 0;
 }
 
