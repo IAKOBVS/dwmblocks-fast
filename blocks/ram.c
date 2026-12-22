@@ -190,12 +190,12 @@ b_read_ram_usage_percent(void)
 	unsigned int remaining = 2;
 	while (b_proc_iter_next(&iter, &key, &key_len, &val, &val_len, ':')) {
 		if (key_len == S_LEN("MemTotal") && !memcmp(key, "MemTotal", S_LEN("MemTotal"))) {
-			total = u_atoull10(val);
+			total = u_strtoull10_len(val, val + val_len, NULL);
 			--remaining;
 			if (remaining == 0)
 				break;
 		} else if (key_len == S_LEN("MemAvailable") && !memcmp(key, "MemAvailable", S_LEN("MemAvailable"))) {
-			avail = u_atoull10(val);
+			avail = u_strtoull10_len(val, val + val_len, NULL);
 			--remaining;
 			if (remaining == 0)
 				break;

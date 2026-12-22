@@ -1,4 +1,4 @@
-/* Spec contracts: spec_LEN spec_MAX spec_MIN spec_S_LEN spec_S_LITERAL spec_U_units spec_io_fileno spec_likely spec_u_atou10 spec_u_atoull10 spec_u_humanize spec_u_isdigit spec_u_mempcpy spec_u_stpcpy spec_u_stpcpy_len spec_u_strstr_len spec_u_strtou10 spec_u_strtoull10 spec_u_ulltoa_p spec_u_utoa_le2_p spec_u_utoa_le3_p spec_u_utoa_p spec_u_write_humanized spec_unlikely */
+/* Spec contracts: spec_LEN spec_MAX spec_MIN spec_S_LEN spec_S_LITERAL spec_U_units spec_io_fileno spec_likely spec_u_atou10 spec_u_atoull10 spec_u_humanize spec_u_isdigit spec_u_mempcpy spec_u_stpcpy spec_u_stpcpy_len spec_u_strstr_len spec_u_strtou10 spec_u_strtoull10 spec_u_strtoull10_len spec_u_ulltoa_p spec_u_utoa_le2_p spec_u_utoa_le3_p spec_u_utoa_p spec_u_write_humanized spec_unlikely */
 static void case_test_parse_test_utils_test_parse(void){
 	printf("  [utils 4] decimal parsers and end pointers              ... ");
 	const char *end;
@@ -10,6 +10,13 @@ static void case_test_parse_test_utils_test_parse(void){
 	TEST_CHECK_EQ(u_strtoull10("00042", &end), 42, "leading zeros");
 	TEST_CHECK(u_strtoull10("18446744073709551615", &end) == ULLONG_MAX,
 	           "full 64-bit parse");
+	TEST_CHECK_EQ(u_strtoull10_len("12345", "12345" + 2, &end), 12,
+	              "length-bounded parse stops at the bound");
+	TEST_CHECK_STR(end, "345", "bounded end pointer");
+	TEST_CHECK_EQ(u_strtoull10_len("12345", "12345", &end), 0,
+	              "empty bound parses zero");
+	TEST_CHECK_EQ(u_strtoull10_len("12345", "12345" + 5, NULL), 12345,
+	              "NULL end pointer accepted");
 
 	TEST_CHECK_EQ(u_strtou10("4294967295", &end), 4294967295ULL, "UINT_MAX parse");
 	TEST_CHECK_STR(end, "", "u_strtou10 consumes all digits");

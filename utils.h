@@ -212,6 +212,38 @@ u_strtoull10(const char *p, const char **endp)
 }
 
 /**
+ * @anchor spec_u_strtoull10_len
+ * @brief Parse decimal digits from a length-delimited slice into an unsigned 64-bit value.
+ *
+ * @pre `p` readable for `end - p` bytes; `endp` writable when non-NULL.
+ * @param p Start of the slice.
+ * @param end One past the last readable byte of the slice.
+ * @param endp Optional out parameter receiving the first unconsumed byte.
+ * @return Parsed value; digits past `end` are never read.
+ * @post `*endp` (if provided) is in `[p, end]` and points just past consumed digits.
+ *
+ * @par Side Effects:
+ *   Writes through `endp` only.
+ * @par Threading and Reentrancy:
+ *   Pure apart from `endp`; no globals; reentrant.
+ * @note For NUL-terminated input u_atoull10 is equivalent; use this when the
+ *       caller only knows the slice length (e.g. procfs iterator values).
+ */
+
+static ATTR_MAYBE_UNUSED unsigned long long
+u_strtoull10_len(const char *p, const char *end, const char **endp)
+{
+	unsigned long long n = 0;
+	const unsigned char *pp = (const unsigned char *)p;
+	const unsigned char *const ep = (const unsigned char *)end;
+	while (pp < ep && u_isdigit(*pp))
+		n = n * 10 + *(pp++) - '0';
+	if (endp)
+		*endp = (const char *)pp;
+	return n;
+}
+
+/**
  * @anchor spec_u_strtou10
  * @brief Parse a signed-base-10 string into an unsigned value.
  *
