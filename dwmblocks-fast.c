@@ -645,13 +645,13 @@ static Window g_win_root;
  *   Written by main in X11 builds; read by g_status_write.
  * @par Threading and Reentrancy:
  *   Main-loop state; no locking.
- * @note Mutable G_WRITE_STATUSBAR under USE_X11, const G_WRITE_STDOUT otherwise;
- *       main's assignment conflicts with the const variant (observed issue).
+ * @note Mutable G_WRITE_STATUSBAR under USE_X11, G_WRITE_STDOUT otherwise;
+ *       main may still assign it when `-p` is given in either build.
  */
 
 static g_write_ty g_write_dst = G_WRITE_STATUSBAR;
 #else
-static const g_write_ty g_write_dst = G_WRITE_STDOUT;
+static g_write_ty g_write_dst = G_WRITE_STDOUT;
 #endif
 /**
  * @anchor spec_g_signal_mask
@@ -1845,8 +1845,8 @@ g_handler_restart(int signum)
  * @par Threading and Reentrancy:
  *   Single-threaded entry point; no locking.
  * @note argv[0] is inspected too; unknown arguments are ignored. In non-X11
- *       builds g_write_dst is declared const while this function still assigns it,
- *       an observed source inconsistency flagged for follow-up.
+ *       builds the `-p` assignment is a no-op because the destination is
+ *       already G_WRITE_STDOUT.
  */
 
 int
