@@ -170,23 +170,23 @@ b_mountpoint_getfd(const char *mountpoint)
  * @param mountpoint Cache key and path.
  * @param sfs Output struct (normally b_statvfs).
  * @return 0 on success, -1 after DIE.
- * @post b_statvfs holds current stats; b_mountpoint/b_statvfs_time hold the cache key.
+ * @post On success b_statvfs holds current stats and b_mountpoint/b_statvfs_time
+ *       hold the cache key; on failure the key is left unstamped.
  *
  * @par Side Effects:
- *   Calls `statvfs`/`fstatvfs`; writes b_statvfs, b_mountpoint, b_statvfs_time; may print/assert via DIE.
+ *   Calls `statvfs`/`fstatvfs`; writes b_statvfs and, after success, b_mountpoint/b_statvfs_time; may print/assert via DIE.
  * @par Threading and Reentrancy:
  *   Main-loop only; cache is not thread-safe.
  * @note The key uses pointer identity of `mountpoint`, so equal strings at
  *       different addresses force a refresh; two blocks using the same pointer
- *       in the same second share one snapshot.
+ *       in the same second share one snapshot. A failed read never updates the
+ *       key, so the next call retries instead of serving stale data.
  */
 
 static int
 b_read_statvfs(const char *mountpoint, struct statvfs *sfs)
 {
 	if (g_time != b_statvfs_time || b_mountpoint != mountpoint) {
-		b_mountpoint = mountpoint;
-		b_statvfs_time = g_time;
 		int fd = b_mountpoint_getfd(mountpoint);
 		if (unlikely(fd == 0)) {
 			if (unlikely(statvfs(mountpoint, sfs) != 0))
@@ -197,6 +197,10 @@ b_read_statvfs(const char *mountpoint, struct statvfs *sfs)
 		} else {
 			DIE(return -1);
 		}
+		/* Stamp the cache key only after the read succeeded, so a
+		 * failure is retried instead of returning stale data. */
+		b_mountpoint = mountpoint;
+		b_statvfs_time = g_time;
 	}
 	return 0;
 }

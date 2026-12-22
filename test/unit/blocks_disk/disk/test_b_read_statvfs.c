@@ -37,6 +37,11 @@ static void case_test_b_read_statvfs_test_blocks_disk_test_b_read_statvfs(void){
 	disk_reset();
 	test_fs_statvfs_fail = 1;
 	TEST_CHECK_EQ(b_read_statvfs("/tmp", &b_statvfs), -1, "statvfs failure returns -1");
+	test_fs_statvfs_fail = 0;
+	test_fs_statvfs_data.f_blocks = 42;
+	TEST_CHECK_EQ(b_read_statvfs("/tmp", &b_statvfs), 0, "retry after failure succeeds");
+	TEST_CHECK_EQ(test_fs_statvfs_calls, 2, "failure did not stamp the cache");
+	TEST_CHECK_EQ(b_statvfs.f_blocks, 42, "retry copies fresh data");
 
 	disk_reset();
 	test_fs_statvfs_fail = 1;
