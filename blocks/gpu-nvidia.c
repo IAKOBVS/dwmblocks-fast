@@ -277,8 +277,9 @@ b_gpu_nvmlDeviceGetTemperature(nvmlDevice_t dev, nvmlTemperatureSensors_t sensor
  * @brief Initialize NVML and cache handles for all visible GPUs.
  *
  * @pre NVML library/driver present; `USE_CUDA`.
- * @return void; no value; failures exit or assert.
- * @post b_gpu `buf`, `deviceCount` and `init` populated; NVML initialized.
+ * @return void; no value; failures return after b_gpu_err cleanup.
+ * @post b_gpu `buf`, `deviceCount` and `init` populated on success; on failure
+ *       they keep b_gpu_cleanup's cleared values and `init` stays 0.
  *
  * @par Side Effects:
  *   Initializes NVML, allocates memory, may clean up through b_gpu_err.
@@ -293,18 +294,26 @@ void
 b_gpu_init(void)
 {
 	b_gpu.ret = nvmlInit();
-	if (unlikely(unlikely(b_gpu.ret != NVML_SUCCESS)))
+	if (unlikely(unlikely(b_gpu.ret != NVML_SUCCESS))) {
 		DIE_DO(b_gpu_err());
+		return;
+	}
 	b_gpu.ret = nvmlDeviceGetCount(&b_gpu.deviceCount);
-	if (unlikely(b_gpu.ret != NVML_SUCCESS))
+	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 		DIE_DO(b_gpu_err());
+		return;
+	}
 	b_gpu.buf = (b_gpu_mon_ty *)calloc(b_gpu.deviceCount, sizeof(*b_gpu.buf));
-	if (b_gpu.buf == NULL)
+	if (b_gpu.buf == NULL) {
 		DIE_DO(b_gpu_err());
+		return;
+	}
 	for (unsigned int i = 0; i < b_gpu.deviceCount; ++i) {
 		b_gpu.ret = nvmlDeviceGetHandleByIndex(i, &b_gpu.buf[i].dev);
-		if (unlikely(b_gpu.ret != NVML_SUCCESS))
+		if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 			DIE_DO(b_gpu_err());
+			return;
+		}
 	}
 	b_gpu.init = 1;
 }
