@@ -394,15 +394,16 @@ b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_l
  * @param proc_name Expected process name.
  * @param proc_name_len Length of `proc_name`.
  * @return Matching PID (>0), 0 not found, `(unsigned)-1` on error.
- * @post On not-found the directory is closed; on match it remains open.
+ * @post The `/proc` directory is closed on every return path.
  *
  * @par Side Effects:
- *   Opens/reads `/proc` and closes the directory on some paths.
+ *   Opens/reads `/proc` and closes the directory.
  * @par Threading and Reentrancy:
  *   Reentrant; main-loop only.
- * @note The first matching PID wins; the directory fd is leaked on the match
- *       path. `errno` is cleared before iteration so stale EBADF cannot trigger
- *       the error path.
+ * @note The first matching PID wins. `errno` is cleared before each `readdir`
+ *       so errno set by the pid-file opens on ordinary misses cannot be
+ *       mistaken for a directory error; any errno left after the loop is a
+ *       real `readdir` failure and returns `(unsigned)-1`.
  */
 
 unsigned int
@@ -419,8 +420,13 @@ b_proc_exist(const char *proc_name, unsigned int proc_name_len)
 	if (unlikely(dp == NULL))
 		return (unsigned int)-1;
 	struct dirent *ep;
-	errno = 0;
-	while ((ep = readdir(dp))) {
+	for (;;) {
+		/* Clear errno before each readdir: the body opens pid files and
+		 * sets errno on ordinary misses. */
+		errno = 0;
+		ep = readdir(dp);
+		if (ep == NULL)
+			break;
 		/* Enter /proc/[pid] */
 		if (*(ep->d_name) == '.' || !u_isdigit(*(ep->d_name)))
 			continue;
@@ -435,11 +441,19 @@ b_proc_exist(const char *proc_name, unsigned int proc_name_len)
 			closedir(dp);
 			return (unsigned int)-1;
 		}
-		if (ret)
+		if (ret) {
+			/* Close before returning: the match path used to leak
+			 * the /proc directory handle on every hit. */
+			closedir(dp);
 			return pid;
+		}
 	}
-	if (unlikely(errno == EBADF))
+	/* Only a readdir failure leaves errno set here (it is cleared before
+	 * each call), so any nonzero value is a real error, not a miss. */
+	if (unlikely(errno != 0)) {
+		closedir(dp);
 		return (unsigned int)-1;
+	}
 	if (unlikely(closedir(dp) == -1))
 		return (unsigned int)-1;
 	return 0;

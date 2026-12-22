@@ -37,6 +37,7 @@ static int test_fs_dir_index;
 static int test_fs_opendir_fail;
 static int test_fs_readdir_fail_errno;
 static int test_fs_opendir_count;
+static int test_fs_closedir_count;
 static int test_fs_closedir_fail;
 static int test_fs_close_fail;
 static int test_fs_silent_fail;
@@ -123,6 +124,7 @@ int
 test_fs_closedir(DIR *dir)
 {
 	(void)dir;
+	++test_fs_closedir_count;
 	if (test_fs_closedir_fail) {
 		if (!test_fs_silent_fail)
 			errno = EIO;

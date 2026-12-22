@@ -30,7 +30,33 @@ static void case_test_proc_exist_test_procfs_test_proc_exist(void){
 	test_fs_readdir_fail_errno = EBADF;
 	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), (unsigned int)-1,
 	              "readdir EBADF returns -1");
+	test_fs_readdir_fail_errno = EIO;
+	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), (unsigned int)-1,
+	              "readdir EIO returns -1");
 	test_fs_readdir_fail_errno = 0;
+
+	/* A match must close the /proc directory instead of leaking it. */
+	test_fs_open_from = "/proc/17/comm";
+#ifndef HAVE_PROCFS_PID_COMM
+	test_fs_open_from = "/proc/17/status";
+#endif
+	test_fs_open_to = fixture("pid17.comm");
+	test_fs_closedir_count = 0;
+	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), 17, "match returns pid");
+	TEST_CHECK_EQ(test_fs_closedir_count, 1, "match path closes /proc dir");
+
+	/* errno set by a vanished pid file on a miss is not a directory error. */
+	test_fs_dir_entries[0] = "23";
+	test_fs_dir_entries[1] = NULL;
+	test_fs_open_from = "/proc/23/comm";
+#ifndef HAVE_PROCFS_PID_COMM
+	test_fs_open_from = "/proc/23/status";
+#endif
+	test_fs_open_to = fixture("pid23.comm");
+	test_fs_open_fail_errno = ENOENT;
+	TEST_CHECK_EQ(b_proc_exist(S_LITERAL("obs")), 0,
+	              "open ENOENT is a miss, not an error");
+	test_fs_open_fail_errno = 0;
 
 	test_fs_open_from = "/proc/17/comm";
 #ifndef HAVE_PROCFS_PID_COMM
