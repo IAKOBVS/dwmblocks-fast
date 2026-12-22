@@ -9,6 +9,11 @@ static void case_test_b_gpu_init_test_blocks_gpu_test_b_gpu_init(void){
 	TEST_CHECK(b_gpu.buf[0].dev != NULL, "first handle cached");
 	TEST_CHECK(b_gpu.buf[1].dev != NULL, "second handle cached");
 
+	b_gpu_cleanup();
+	TEST_CHECK_EQ(b_gpu.init, 0, "cleanup clears init");
+	TEST_CHECK_EQ(b_gpu.deviceCount, 0, "cleanup clears device count");
+	TEST_CHECK(b_gpu.buf == NULL, "cleanup frees device array");
+
 	gpu_reset();
 	test_gpu_nvml_init_ret = NVML_ERROR_NO_PERMISSION;
 	gpu_expect_abort(b_gpu_init);

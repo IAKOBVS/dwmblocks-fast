@@ -191,14 +191,15 @@ int b_gpu_temp_fd = -1;
  *
  * @pre `b_gpu` valid.
  * @return void; no value.
- * @post NVML shut down if initialized; `b_gpu.buf` NULL.
+ * @post NVML shut down if initialized; `b_gpu.buf` NULL and `init`/`deviceCount`
+ *       cleared so the next write reinitializes.
  *
  * @par Side Effects:
  *   Frees heap memory; shuts down the NVML library.
  * @par Threading and Reentrancy:
  *   Main-loop error path only.
- * @note `init` and `deviceCount` are not cleared, so a later b_write_gpus could skip
- *       reinitialization with a NULL buffer; flagged as a latent issue.
+ * @note Clearing `init` and `deviceCount` prevents a later b_write_gpus from
+ *       skipping reinitialization with a NULL buffer.
  * @param void No parameters.
  */
 
@@ -209,6 +210,8 @@ b_gpu_cleanup(void)
 		nvmlShutdown();
 	free(b_gpu.buf);
 	b_gpu.buf = NULL;
+	b_gpu.init = 0;
+	b_gpu.deviceCount = 0;
 }
 
 /**
