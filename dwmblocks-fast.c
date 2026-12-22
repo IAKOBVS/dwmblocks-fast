@@ -1648,15 +1648,16 @@ g_paths_sysfs_resolve(void)
  *
  * @pre `g_blocks[]` and compile-time config are available.
  * @return 0 on success; -1 after DIE from any initializer.
- * @post Sysfs paths resolved; X connection open if enabled; scheduler arrays and
- *       signal handlers installed; RT signals blocked.
+ * @post Sysfs paths resolved; X connection open when USE_X11 and the destination
+ *       is not stdout; scheduler arrays and signal handlers installed; RT signals blocked.
  *
  * @par Side Effects:
  *   Aggregates g_paths_sysfs_resolve/g_init_x11/g_getcmds_init/g_init_signals side effects.
  * @par Threading and Reentrancy:
  *   Startup only; single-threaded; no locking.
  * @note Order matters: paths are resolved before g_getcmds_init copies `arg`, and signals
- *       are installed after scheduler arrays exist.
+ *       are installed after scheduler arrays exist. `-p` (G_WRITE_STDOUT) runs headless:
+ *       g_init_x11 is skipped so no DISPLAY is required.
  * @param void No parameters.
  */
 
@@ -1666,8 +1667,10 @@ g_status_init(void)
 	if (unlikely(g_paths_sysfs_resolve() == -1))
 		DIE(return -1);
 #ifdef USE_X11
-	if (unlikely(g_init_x11() == -1))
-		DIE(return -1);
+	if (g_write_dst != G_WRITE_STDOUT) {
+		if (unlikely(g_init_x11() == -1))
+			DIE(return -1);
+	}
 #endif
 	g_getcmds_init();
 	if (unlikely(g_init_signals() == -1))
@@ -1679,7 +1682,7 @@ g_status_init(void)
  * @anchor spec_g_status_cleanup
  * @brief Close the X display during normal shutdown.
  *
- * @pre g_init_x11 succeeded in an `USE_X11` build.
+ * @pre g_init_x11 succeeded in an `USE_X11` build with a non-stdout destination.
  * @return void; no value.
  * @post X display closed; no other resources released.
  *
@@ -1687,7 +1690,8 @@ g_status_init(void)
  *   XCloseDisplay closes the connection; g_handler_term does not call this path.
  * @par Threading and Reentrancy:
  *   Called once from main after the loop; single-threaded.
- * @note Sysfs paths, ALSA/NVML state and cached fds are not freed here.
+ * @note Sysfs paths, ALSA/NVML state and cached fds are not freed here. In stdout
+ *       mode no display was opened, so nothing is closed.
  * @param void No parameters.
  */
 
@@ -1695,7 +1699,8 @@ static void
 g_status_cleanup(void)
 {
 #ifdef USE_X11
-	XCloseDisplay(g_dpy);
+	if (g_write_dst != G_WRITE_STDOUT)
+		XCloseDisplay(g_dpy);
 #endif
 }
 

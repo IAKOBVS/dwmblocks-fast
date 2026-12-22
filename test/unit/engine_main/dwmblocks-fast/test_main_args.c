@@ -23,6 +23,8 @@ static void case_test_main_args_test_main_test_main_args(void){
 	TEST_CHECK_EQ(g_write_dst, G_WRITE_STDOUT, "-p selects stdout");
 	TEST_CHECK(strlen(out) > 0, "status text written to stdout");
 	TEST_CHECK_EQ(test_x11_change_count, 0, "no X property update in stdout mode");
+	TEST_CHECK_EQ(test_x11_open_count, 0, "stdout mode skips X init (headless)");
+	TEST_CHECK_EQ(test_x11_close_count, 0, "stdout mode skips X cleanup");
 
 	main_reset();
 	char *unknown[] = { (char *)"dwmblocks-fast", (char *)"--bogus", (char *)"extra", NULL };
