@@ -84,7 +84,8 @@ b_write_temp_placeholder(char *dst)
  * @par Threading and Reentrancy:
  *   Pure and reentrant.
  * @note `read_sz < 3` yields the placeholder; three bytes (`"000"`) yields an
- *       empty string; negative temperatures are not handled.
+ *       empty string; a read that is short after stripping the newline also
+ *       yields the placeholder; negative temperatures are not handled.
  */
 
 static char *
@@ -95,7 +96,10 @@ b_temp_format(char *dst, int read_sz)
 	/* Don't read the newline. */
 	if (*(dst + read_sz - 1) == '\n')
 		--read_sz;
-	/* Don't read the milidegrees. */
+	/* Don't read the milidegrees.  Re-check: stripping the newline may
+	 * have left fewer bytes than the guard above allowed. */
+	if (unlikely(read_sz < S_LEN("000")))
+		return b_write_temp_placeholder(dst);
 	read_sz -= S_LEN("000");
 	*(dst + read_sz) = '\0';
 	return dst + read_sz;

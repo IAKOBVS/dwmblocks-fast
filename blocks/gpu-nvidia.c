@@ -339,8 +339,10 @@ static ATTR_INLINE unsigned int
 b_gpu_read_temp(nvmlDevice_t dev, unsigned int *temp)
 {
 	b_gpu.ret = b_gpu_nvmlDeviceGetTemperature(dev, NVML_TEMPERATURE_GPU, temp);
-	if (unlikely(b_gpu.ret != NVML_SUCCESS))
+	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 		DIE_DO(b_gpu_err());
+		return 0;
+	}
 	return *temp;
 }
 
@@ -365,8 +367,10 @@ static ATTR_INLINE unsigned int
 b_gpu_read_usage(nvmlDevice_t dev, nvmlUtilization_t *utilization)
 {
 	b_gpu.ret = nvmlDeviceGetUtilizationRates(dev, utilization);
-	if (unlikely(b_gpu.ret != NVML_SUCCESS))
+	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 		DIE_DO(b_gpu_err());
+		return 0;
+	}
 	return utilization->gpu;
 }
 
@@ -392,8 +396,10 @@ static ATTR_INLINE unsigned int
 b_gpu_read_usage_vram(nvmlDevice_t dev, nvmlMemory_t *memory)
 {
 	b_gpu.ret = nvmlDeviceGetMemoryInfo(dev, memory);
-	if (unlikely(b_gpu.ret != NVML_SUCCESS))
+	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 		DIE_DO(b_gpu_err());
+		return 0;
+	}
 	return 100 - (unsigned int)(((long double)memory->free / (long double)memory->total) * (long double)100);
 }
 
@@ -426,8 +432,10 @@ b_gpu_read_usage_power(nvmlDevice_t dev, unsigned int *power)
 	b_gpu.ret = nvmlDeviceGetPowerUsage(dev, power);
 	*power = (double)*power / (double)1000;
 #endif
-	if (unlikely(b_gpu.ret != NVML_SUCCESS))
+	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 		DIE_DO(b_gpu_err());
+		return 0;
+	}
 	return *power;
 }
 

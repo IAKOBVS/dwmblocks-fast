@@ -60,7 +60,7 @@ static int fd_ram = -1;
  *   Written by b_meminfo_read; read by b_read_ram_usage_percent/b_read_ram_usage_available.
  * @par Threading and Reentrancy:
  *   Main-loop global; not thread-safe.
- * @note b_read_ram_usage_available searches `sizeof(b_meminfo)` bytes, including stale tail bytes.
+ * @note Readers search only b_meminfo_sz bytes, so stale tail bytes are never parsed.
  */
 
 static char b_meminfo[B_PAGE_SIZE + 1];
@@ -94,7 +94,7 @@ static unsigned int b_meminfo_time = (unsigned int)-1;
  *   Written by b_meminfo_read.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note b_read_ram_usage_available intentionally does not use it for the search length.
+ * @note Both RAM readers use it as the search length.
  */
 
 static unsigned int b_meminfo_sz;
@@ -132,7 +132,9 @@ b_ram_init(const char *filename)
  * @param meminfo Output buffer.
  * @param meminfo_sz Capacity.
  * @return 0 on success, -1 after DIE.
- * @post fd_ram fd and b_meminfo/b_meminfo_time/b_meminfo_sz cache updated.
+ * @post On success, fd_ram fd and b_meminfo/b_meminfo_time/b_meminfo_sz cache
+ *       updated; a failed read leaves b_meminfo_time unchanged so the next call
+ *       retries.
  *
  * @par Side Effects:
  *   Reads procfs and mutates globals; may print/assert via DIE.
@@ -146,7 +148,6 @@ static int
 b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
 {
 	if (g_time != b_meminfo_time) {
-		b_meminfo_time = g_time;
 		if (unlikely(fd_ram == -1)) {
 			fd_ram = b_ram_init("/proc/meminfo");
 			if (unlikely(fd_ram < 0))
@@ -155,6 +156,7 @@ b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
 		b_meminfo_sz = b_proc_read_filefd(meminfo, meminfo_sz, fd_ram);
 		if (unlikely(b_meminfo_sz == (unsigned int)-1))
 			DIE(return -1);
+		b_meminfo_time = g_time;
 	}
 	return 0;
 }
@@ -172,7 +174,8 @@ b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Exact key lengths prevent matching `MemAvailable` as `MemTotal`;
- *       `MemTotal == 0` produces undefined behavior in the unsigned cast.
+ *       `MemTotal == 0` fails like a missing key; the percent is clamped to
+ *       0..100 for inconsistent values.
  * @param void No parameters.
  */
 
@@ -205,8 +208,14 @@ b_read_ram_usage_percent(void)
 		DIE(return -1);
 	if (unlikely(avail == (unsigned long long)-1))
 		DIE(return -1);
-	const int percent = 100 - (int)((long double)avail / (long double)total * (long double)100);
-	return percent;
+	if (unlikely(total == 0))
+		DIE(return -1);
+	const long double avail_frac = (long double)avail / (long double)total;
+	if (avail_frac >= 1)
+		return 0;
+	if (avail_frac <= 0)
+		return 100;
+	return 100 - (int)(avail_frac * (long double)100);
 }
 
 /**
@@ -221,8 +230,8 @@ b_read_ram_usage_percent(void)
  *   Those of b_meminfo_read.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note Uses `sizeof(b_meminfo)` rather than b_meminfo_sz as the search length, so stale
- *       tail bytes remain searchable; KiB conversion uses `U_KIB`.
+ * @note Searches only b_meminfo_sz bytes so stale tail bytes from an earlier
+ *       snapshot are ignored; KiB conversion uses `U_KIB`.
  * @param void No parameters.
  */
 
@@ -231,7 +240,7 @@ b_read_ram_usage_available(void)
 {
 	if (unlikely(b_meminfo_read(b_meminfo, sizeof(b_meminfo)) == -1))
 		DIE(return (unsigned long long)-1);
-	const unsigned long long avail = b_proc_value_getull(b_meminfo, sizeof(b_meminfo), S_LITERAL("MemAvailable"), ':', ' ');
+	const unsigned long long avail = b_proc_value_getull(b_meminfo, b_meminfo_sz, S_LITERAL("MemAvailable"), ':', ' ');
 	if (unlikely(avail == (unsigned long long)-1))
 		DIE(return (unsigned long long)-1);
 	/* Values are in KiB. */

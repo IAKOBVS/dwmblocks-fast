@@ -231,17 +231,25 @@ int
 b_audio_alsa_init_internal(b_audio_alsa_ty *audio_alsa, const char *card, int playback_or_capture)
 {
 	audio_alsa->ret = snd_mixer_open(&audio_alsa->handle, 0);
-	if (unlikely(audio_alsa->ret != 0))
+	if (unlikely(audio_alsa->ret != 0)) {
 		DIE_DO(b_audio_alsa_err());
+		return -1;
+	}
 	audio_alsa->ret = snd_mixer_attach(audio_alsa->handle, card);
-	if (unlikely(audio_alsa->ret != 0))
+	if (unlikely(audio_alsa->ret != 0)) {
 		DIE_DO(b_audio_alsa_err());
+		return -1;
+	}
 	audio_alsa->ret = snd_mixer_selem_register(audio_alsa->handle, NULL, NULL);
-	if (unlikely(audio_alsa->ret != 0))
+	if (unlikely(audio_alsa->ret != 0)) {
 		DIE_DO(b_audio_alsa_err());
+		return -1;
+	}
 	audio_alsa->ret = snd_mixer_load(audio_alsa->handle);
-	if (unlikely(audio_alsa->ret != 0))
+	if (unlikely(audio_alsa->ret != 0)) {
 		DIE_DO(b_audio_alsa_err());
+		return -1;
+	}
 	snd_mixer_selem_id_malloc(&audio_alsa->sid);
 	if (audio_alsa->sid == NULL)
 		DIE(return -1);
@@ -314,16 +322,20 @@ b_read_audio_alsa_vol(b_audio_alsa_ty *audio_alsa)
 		if (unlikely(b_audio_alsa_init(audio_alsa) != 0))
 			return -1;
 	audio_alsa->ret = snd_mixer_handle_events(audio_alsa->handle);
-	if (audio_alsa->ret < 0)
+	if (audio_alsa->ret < 0) {
 		DIE_DO(b_audio_alsa_err());
+		return -1;
+	}
 	if (audio_alsa->playback_or_capture == B_AUDIO_ALSA_PLAYBACK)
 		audio_alsa->ret = snd_mixer_selem_get_playback_volume(audio_alsa->elem, SND_MIXER_SCHN_FRONT_LEFT, &audio_alsa->curr_vol);
 	else if (audio_alsa->playback_or_capture == B_AUDIO_ALSA_CAPTURE)
 		audio_alsa->ret = snd_mixer_selem_get_capture_volume(audio_alsa->elem, SND_MIXER_SCHN_FRONT_LEFT, &audio_alsa->curr_vol);
 	else
 		DIE(return -1);
-	if (unlikely(audio_alsa->ret != 0))
+	if (unlikely(audio_alsa->ret != 0)) {
 		DIE_DO(b_audio_alsa_err());
+		return -1;
+	}
 	if (unlikely(audio_alsa->max_vol == audio_alsa->min_vol))
 		return 0;
 	const int percent = (int)((double)100 * ((double)(audio_alsa->curr_vol - audio_alsa->min_vol) / (double)(audio_alsa->max_vol - audio_alsa->min_vol)));
@@ -355,8 +367,10 @@ b_read_audio_alsa_muted(b_audio_alsa_ty *audio_alsa)
 			return -1;
 	if (audio_alsa->has_mute) {
 		audio_alsa->ret = snd_mixer_handle_events(audio_alsa->handle);
-		if (unlikely(audio_alsa->ret < 0))
+		if (unlikely(audio_alsa->ret < 0)) {
 			DIE_DO(b_audio_alsa_err());
+			return -1;
+		}
 		int i = 1;
 		if (audio_alsa->playback_or_capture == B_AUDIO_ALSA_PLAYBACK)
 			audio_alsa->ret = snd_mixer_selem_get_playback_switch(audio_alsa->elem, SND_MIXER_SCHN_FRONT_LEFT, &i);
@@ -364,8 +378,10 @@ b_read_audio_alsa_muted(b_audio_alsa_ty *audio_alsa)
 			audio_alsa->ret = snd_mixer_selem_get_capture_switch(audio_alsa->elem, SND_MIXER_SCHN_FRONT_LEFT, &i);
 		else
 			DIE(return -1);
-		if (unlikely(audio_alsa->ret != 0))
+		if (unlikely(audio_alsa->ret != 0)) {
 			DIE_DO(b_audio_alsa_err());
+			return -1;
+		}
 		return !i;
 	}
 	return 0;

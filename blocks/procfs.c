@@ -59,8 +59,7 @@ value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char *key, 
 	for (; end - value > (ptrdiff_t)key_len;) {
 		if (!memcmp(value, key, key_len) && value[key_len] == delimiter)
 			return (char *)value;
-		value += key_len;
-		value = memchr(value, *key, (size_t)(end - value));
+		value = memchr(value + 1, *key, (size_t)(end - value - 1));
 		if (unlikely(value == NULL))
 			break;
 	}
@@ -354,16 +353,16 @@ b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_l
 
 		const char *k_start = line_start;
 		const char *k_end = delim_pos;
-		while (k_start < k_end && (*k_start == ' '))
+		while (k_start < k_end && (*k_start == ' ' || *k_start == '\t' || *k_start == '\r'))
 			k_start++;
-		while (k_end > k_start && (*(k_end - 1) == ' '))
+		while (k_end > k_start && (*(k_end - 1) == ' ' || *(k_end - 1) == '\t' || *(k_end - 1) == '\r'))
 			k_end--;
 
 		const char *v_start = delim_pos + 1;
 		const char *v_end = line_end;
-		while (v_start < v_end && (*v_start == ' '))
+		while (v_start < v_end && (*v_start == ' ' || *v_start == '\t' || *v_start == '\r'))
 			v_start++;
-		while (v_end > v_start && (*(v_end - 1) == ' '))
+		while (v_end > v_start && (*(v_end - 1) == ' ' || *(v_end - 1) == '\t' || *(v_end - 1) == '\r'))
 			v_end--;
 
 		*key = k_start;

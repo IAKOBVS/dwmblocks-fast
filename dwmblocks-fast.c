@@ -758,7 +758,7 @@ static unsigned int g_status_start_idx;
  *       change always forces a full rebuild.
  */
 
-static unsigned char g_status_idx[LEN(g_blocks)];
+static unsigned int g_status_idx[LEN(g_blocks)];
 
 /**
  * @anchor spec_sigset_rt
@@ -952,7 +952,8 @@ g_getcmds_init(void)
  * @pre b_init initialized the parallel arrays; `B_SLEEP` values are consistent.
  * @param use_signal 0 selects the tick pass; nonzero selects the signal pass.
  * @param signal User signal index matched against `B_SIGNAL(i)` in signal mode.
- * @return 0 after a complete pass; -1 after DIE if a renderer returns NULL.
+ * @return 0 after a complete pass; -1 after DIE if a renderer returns NULL or an
+ *         end pointer outside its row.
  * @post `g_wake_min` is the minimum countdown over all blocks; due blocks have
  *       fresh text; change flags and `g_status_start_idx` reflect this pass.
  *
@@ -993,7 +994,13 @@ g_internal_getcmds(int use_signal, unsigned int signal)
 			DIE(return -1);
 		left = B_SLEEP(i); /* countdown after render; the function may
 			* have rewritten its own interval (e.g. audio retry) */
-		const unsigned int tmp_len = tmp_e - tmp;
+		/* A renderer must return a pointer to the NUL inside tmp; a
+		 * full row leaves no room for the terminator. */
+		const uintptr_t tmp_base = (uintptr_t)tmp;
+		const uintptr_t tmp_addr = (uintptr_t)tmp_e;
+		if (unlikely(tmp_addr < tmp_base || tmp_addr - tmp_base >= sizeof(tmp)))
+			DIE(return -1);
+		const unsigned int tmp_len = (unsigned int)(tmp_addr - tmp_base);
 		const unsigned char sti = B_TOSTATUS(i);
 		/* Accumulate: any length change this pass must force the
 		 * slow path. */

@@ -204,11 +204,24 @@ static ATTR_MAYBE_UNUSED unsigned long long
 u_strtoull10(const char *p, const char **endp)
 {
 	unsigned long long n = 0;
-	unsigned char *pp = (unsigned char *)p;
-	while (u_isdigit(*pp))
-		n = n * 10 + *(pp++) - '0';
-	*endp = (char *)pp;
-	return n;
+	const unsigned char *pp = (const unsigned char *)p;
+	while (*pp == ' ' || (*pp >= '\t' && *pp <= '\r'))
+		pp++;
+	int negative = 0;
+	if (*pp == '+' || *pp == '-') {
+		negative = (*pp == '-');
+		pp++;
+	}
+	while (u_isdigit(*pp)) {
+		const unsigned int digit = (unsigned int)(*(pp++) - '0');
+		if (n > ((unsigned long long)-1 - digit) / 10)
+			n = (unsigned long long)-1;
+		else
+			n = n * 10 + digit;
+	}
+	if (endp)
+		*endp = (const char *)pp;
+	return negative ? 0 : n;
 }
 
 /**

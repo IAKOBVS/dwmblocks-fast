@@ -42,6 +42,13 @@ static void case_test_b_write_temp_test_blocks_temp_cat_shell_test_b_write_temp(
 	TEST_CHECK(end == dst, "zero end pointer");
 
 	tcs_reset();
+	test_tcs_file_text = "45\n";
+	memset(dst, 0, sizeof(dst));
+	end = b_write_tempfd(dst, sizeof(dst), 20, &interval);
+	TEST_CHECK_STR(dst, "?", "three-byte newline read placeholder");
+	TEST_CHECK(end == dst + 1, "short-read end pointer stays in the row");
+
+	tcs_reset();
 	memset(dst, 0, sizeof(dst));
 	end = b_write_tempfd(dst, sizeof(dst), 20, &interval);
 	TEST_CHECK_STR(dst, "45", "cached fd formatted");

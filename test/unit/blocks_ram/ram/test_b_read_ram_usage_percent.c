@@ -7,6 +7,16 @@ static void case_test_b_read_ram_usage_percent_test_blocks_ram_test_b_read_ram_u
 	ram_reset("MemTotal: 1000 kB\nMemAvailable: 1000 kB\n");
 	TEST_CHECK_EQ(b_read_ram_usage_percent(), 0, "fully available yields zero");
 
+	ram_reset("MemTotal: 0 kB\nMemAvailable: 250 kB\n");
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1, "zero MemTotal fails");
+
+	ram_reset("MemTotal: 1000 kB\nMemAvailable: 2000 kB\n");
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), 0,
+	              "available above total clamps to zero");
+
+	ram_reset("MemTotal: 1000 kB\nMemAvailable: 0 kB\n");
+	TEST_CHECK_EQ(b_read_ram_usage_percent(), 100, "no available ram yields 100");
+
 	ram_reset("MemTotal: 1000 kB\n");
 	TEST_CHECK_EQ(b_read_ram_usage_percent(), -1, "missing MemAvailable fails");
 

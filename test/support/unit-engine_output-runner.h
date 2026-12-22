@@ -16,9 +16,13 @@ main(void)
 	case_test_init_x11_test_output_test_init_x11();
 	case_test_status_get_fast_test_output_test_status_get_fast();
 	case_test_status_get_fast_empty_test_output_test_status_get_fast_empty();
+	case_test_status_get_fast_offset_test_output_test_status_get_fast_offset();
+	case_test_status_get_fast_wide_test_output_test_status_get_fast_wide();
 	case_test_status_get_slow_test_output_test_status_get_slow();
+	case_test_status_get_slow_middle_test_output_test_status_get_slow_middle();
 	case_test_status_write_test_output_test_status_write();
 	case_test_status_write_stdout_test_output_test_status_write_stdout();
+	case_test_status_write_stdout_max_test_output_test_status_write_stdout_max();
 	case_test_status_write_x11_test_output_test_status_write_x11();
 	case_test_xstore_name_len_test_output_test_xstore_name_len();
 	if (test_nfail)

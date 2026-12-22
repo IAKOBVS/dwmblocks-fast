@@ -117,3 +117,65 @@ static void case_test_gpu_writers_test_blocks_gpu_test_gpu_writers(void){
 	(void)b_write_gpu_temp(dst, sizeof(dst), "", &interval);
 	TEST_CHECK_STR(dst, "?", "invalid bfs path placeholder");
 }
+/* Spec contracts: spec_b_gpu_temp_bfs spec_b_write_gpu_temp */
+static void case_test_gpu_writers_corrupt_test_blocks_gpu_test_gpu_writers_corrupt(void){
+#if USE_NVSPEED && USE_NVSPEED_BFS
+	printf("  [gpu 4] gpu temp corrupt binaryfs counter                  ... ");
+	char dst[32];
+	unsigned short interval = 2;
+
+	/* Bad magic: a full-size file whose header is garbage. */
+	gpu_reset();
+	int fd = test_gpu_real_open(TEST_GPU_BFS_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	TEST_CHECK(fd >= 0, "corrupt counter file created");
+	if (fd >= 0) {
+		char garbage[24] = {0};
+		TEST_CHECK_EQ(write(fd, garbage, sizeof(garbage)), (long long)sizeof(garbage),
+		              "garbage counter written");
+		close(fd);
+	}
+	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
+	TEST_CHECK_STR(dst, "?", "bad-magic counter placeholder");
+
+	/* Wrong size: a truncated counter is rejected the same way. */
+	(void)unlink(TEST_GPU_BFS_PATH);
+	fd = test_gpu_real_open(TEST_GPU_BFS_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	TEST_CHECK(fd >= 0, "truncated counter file created");
+	if (fd >= 0) {
+		TEST_CHECK_EQ(write(fd, "abc", 3), 3, "truncated counter written");
+		close(fd);
+	}
+	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
+	TEST_CHECK_STR(dst, "?", "truncated counter placeholder");
+#else
+	printf("  [gpu 4] gpu temp corrupt binaryfs counter (skipped)        ... ");
+	printf("SKIP\n");
+#endif
+}
+/* Spec contracts: spec_b_gpu_temp_bfs spec_b_write_gpu_temp */
+static void case_test_gpu_writers_recreated_test_blocks_gpu_test_gpu_writers_recreated(void){
+#if USE_NVSPEED && USE_NVSPEED_BFS
+	printf("  [gpu 5] gpu temp reader follows a recreated counter        ... ");
+	char dst[32];
+	unsigned short interval = 2;
+
+	gpu_reset();
+	test_gpu_bfs_set(45);
+	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
+	TEST_CHECK_STR(dst, "45", "counter attached before replacement");
+
+	/* Replace the counter with a new inode: the reader must revalidate
+	 * and reattach instead of serving the unlinked mapping. */
+	TEST_CHECK_EQ(unlink(TEST_GPU_BFS_PATH), 0, "old counter removed");
+	test_gpu_bfs_set(67);
+	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
+	TEST_CHECK_STR(dst, "67", "reader reattached to the recreated counter");
+
+	test_gpu_bfs_set(68);
+	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
+	TEST_CHECK_STR(dst, "68", "heartbeat recovers on the recreated counter");
+#else
+	printf("  [gpu 5] gpu temp reader follows a recreated counter (skipped) ... ");
+	printf("SKIP\n");
+#endif
+}

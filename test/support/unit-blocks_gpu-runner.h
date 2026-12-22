@@ -12,6 +12,8 @@ main(void)
 	case_test_b_gpu_init_test_blocks_gpu_test_b_gpu_init();
 	case_test_b_write_gpus_test_blocks_gpu_test_b_write_gpus();
 	case_test_gpu_writers_test_blocks_gpu_test_gpu_writers();
+	case_test_gpu_writers_corrupt_test_blocks_gpu_test_gpu_writers_corrupt();
+	case_test_gpu_writers_recreated_test_blocks_gpu_test_gpu_writers_recreated();
 	if (test_nfail)
 		failed = 1;
 	TEST_REPORT("unit-blocks_gpu");

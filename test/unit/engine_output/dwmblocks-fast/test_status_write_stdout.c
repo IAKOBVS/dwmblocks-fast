@@ -18,3 +18,19 @@ static void case_test_status_write_stdout_test_output_test_status_write_stdout(v
 	TEST_CHECK_EQ(g_status_write_stdout(fail_status, 3), -1, "short write returns -1 via DIE");
 	TEST_CHECK_EQ(test_output_captured_len, 0, "short write records no bytes");
 }
+/* Spec contracts: spec_G_STATUSLEN spec_g_status_write_stdout */
+static void case_test_status_write_stdout_max_test_output_test_status_write_stdout_max(void){
+	printf("  [output 7] g_status_write_stdout maximum-length line       ... ");
+	output_reset();
+	char status[G_STATUSLEN];
+	for (unsigned int i = 0; i < G_STATUSLEN - 1; ++i)
+		status[i] = (char)('a' + (int)(i % 26));
+	TEST_CHECK_EQ(g_status_write_stdout(status, G_STATUSLEN - 1), 0,
+	              "maximum-length stdout write succeeds");
+	TEST_CHECK_EQ(test_output_captured_len, G_STATUSLEN, "every byte plus newline written");
+	TEST_CHECK_EQ((unsigned char)test_output_captured[G_STATUSLEN - 1], '\n',
+	              "newline lands on the final buffer byte");
+	TEST_CHECK_EQ((unsigned char)test_output_captured[0], 'a', "first byte unchanged");
+	TEST_CHECK_EQ((unsigned char)test_output_captured[G_STATUSLEN - 2],
+	              (unsigned char)status[G_STATUSLEN - 2], "last status byte unchanged");
+}
