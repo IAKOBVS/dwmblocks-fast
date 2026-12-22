@@ -29,6 +29,11 @@ static void case_test_cpu_writers_test_blocks_cpu_test_cpu_writers(void){
 	TEST_CHECK_STR(dst, "1", "single-digit power uses fast writer");
 
 	cpu_reset();
+	test_cpu_pread_fail_fd = 11;
+	TEST_CHECK(b_write_cpu_usage_power(dst, sizeof(dst), NULL, &interval) == NULL,
+	          "power read failure returns NULL via DIE");
+
+	cpu_reset();
 	end = b_write_cpu_temp(dst, sizeof(dst), "/sys/cpu_temp", &interval);
 	TEST_CHECK_STR(dst, "45", "millidegree sensor formatted");
 	TEST_CHECK(end == dst + 2, "temp end pointer");

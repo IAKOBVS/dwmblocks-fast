@@ -410,15 +410,15 @@ b_write_cpu_usage(char *dst, unsigned int dst_size, const char *unused, unsigned
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return End pointer.
+ * @return End pointer, or NULL after DIE when the RAPL read fails.
  * @post Decimal watts written.
  *
  * @par Side Effects:
  *   Those of b_read_cpu_usage_power.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note Uses u_utoa_le3_p below 1000 W and u_ulltoa_p otherwise; b_read_cpu_usage_power's -1 converts to a large
- *       unsigned value because no error check is performed.
+ * @note Uses u_utoa_le3_p below 1000 W and u_ulltoa_p otherwise; a -1 from
+ *       b_read_cpu_usage_power is fatal (it would otherwise become UINT_MAX).
  */
 
 char *
@@ -426,6 +426,8 @@ b_write_cpu_usage_power(char *dst, unsigned int dst_size, const char *unused, un
 {
 	char *p = dst;
 	const int usage = b_read_cpu_usage_power();
+	if (unlikely(usage < 0))
+		DIE(return NULL);
 	/* Watts are unbounded (>999 W on HEDT under load): use the
 	 * general writer, not the 3-digit fast path. */
 	if (likely(usage < 1000))
