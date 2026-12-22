@@ -11,7 +11,13 @@ static void case_test_failures_test_path_test_failures(void){
 	test_path_glob_ret = GLOB_NOSPACE;
 	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
 	           "glob error returns NULL");
-	TEST_CHECK_EQ(test_path_globfree_count, 0, "glob storage not freed on glob error");
+	TEST_CHECK_EQ(test_path_globfree_count, 1, "glob storage freed on glob error");
+
+	reset();
+	test_path_glob_ret = GLOB_ABORTED;
+	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
+	           "glob aborted returns NULL");
+	TEST_CHECK_EQ(test_path_globfree_count, 1, "glob storage freed on glob abort");
 
 	reset();
 	TEST_CHECK(path_sysfs_resolve("/tmp/not-a-sysfs-file") == NULL,
@@ -34,5 +40,5 @@ static void case_test_failures_regcomp_test_path_test_failures_regcomp(void){
 	test_path_malloc_fail = 1;
 	TEST_CHECK(path_sysfs_resolve("/sys/devices/platform/foo.0/hwmon/hwmon2/temp1_input") == NULL,
 	           "allocation failure returns NULL");
-	TEST_CHECK_EQ(test_path_globfree_count, 0, "allocation failure skips globfree");
+	TEST_CHECK_EQ(test_path_globfree_count, 1, "glob storage freed after allocation failure");
 }

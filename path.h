@@ -86,34 +86,45 @@ path_sysfs_resolve(const char *filename)
 	if (unlikely(ret != REG_NOERROR))
 		return NULL;
 	char glob_pattern[PATH_MAX + NAME_MAX];
+	char *const glob_pattern_end = glob_pattern + sizeof(glob_pattern);
 	char *glob_end = glob_pattern;
+	/* Append (src, n) only if the remaining space holds n bytes plus NUL. */
+#define PATH_GLOB_APPEND(src, n)                                                  \
+	do {                                                                 \
+		if (unlikely((size_t)(glob_pattern_end - glob_end) <= (size_t)(n))) \
+			return NULL;                                         \
+		glob_end = u_stpcpy_len(glob_end, (src), (n));                \
+	} while (0)
 	/* Construct the glob pattern. */
 	/* /sys/devices/.* */
-	glob_end = (char *)u_stpcpy_len(glob_end, filename + rm[1].rm_so, (size_t)(rm[1].rm_eo - rm[1].rm_so));
-	glob_end = (char *)u_stpcpy_len(glob_end, S_LITERAL("/"));
+	PATH_GLOB_APPEND(filename + rm[1].rm_so, (size_t)(rm[1].rm_eo - rm[1].rm_so));
+	PATH_GLOB_APPEND("/", S_LEN("/"));
 	/* hwmon[0-9]* */
-	glob_end = (char *)u_stpcpy_len(glob_end, filename + rm[2].rm_so, (size_t)(rm[2].rm_eo - rm[2].rm_so));
-	glob_end = (char *)u_stpcpy_len(glob_end, S_LITERAL("[0-9]*/"));
+	PATH_GLOB_APPEND(filename + rm[2].rm_so, (size_t)(rm[2].rm_eo - rm[2].rm_so));
+	PATH_GLOB_APPEND("[0-9]*/", S_LEN("[0-9]*/"));
 	/* tail */
-	glob_end = (char *)u_stpcpy_len(glob_end, filename + rm[3].rm_so, (size_t)(rm[3].rm_eo - rm[3].rm_so));
+	PATH_GLOB_APPEND(filename + rm[3].rm_so, (size_t)(rm[3].rm_eo - rm[3].rm_so));
+#undef PATH_GLOB_APPEND
 	DBG(fprintf(stderr, "%s:%d:%s: glob_pattern: %s.\n", __FILE__, __LINE__, ASSERT_FUNC, glob_pattern));
-	glob_t g;
+	glob_t g = {0};
 	/* Expand the glob into the real file. */
 	ret = glob(glob_pattern, 0, NULL, &g);
 	if (ret == 0) {
 		const size_t len = strlen(g.gl_pathv[0]);
 		char *heap = (char *)malloc(len + 1);
-		if (heap == NULL)
+		if (heap == NULL) {
+			globfree(&g);
 			return NULL;
+		}
 		u_stpcpy_len(heap, g.gl_pathv[0], len);
 		globfree(&g);
 		DBG(fprintf(stderr, "%s:%d:%s: heap (malloc'd): %s.\n", __FILE__, __LINE__, ASSERT_FUNC, heap));
 		return heap;
-	} else if (unlikely(ret == GLOB_NOMATCH)) {
-		globfree(&g);
-	} else { /* glob error */
-		return NULL;
 	}
+	/* Free partial storage on every error path, including
+	 * GLOB_NOSPACE/GLOB_ABORTED; globfree is a no-op when
+	 * gl_pathv is NULL. */
+	globfree(&g);
 	return NULL;
 }
 
