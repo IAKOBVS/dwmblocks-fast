@@ -98,6 +98,8 @@ struct b_proc_iter {
 static ATTR_INLINE void
 b_proc_iter_init(struct b_proc_iter *iter, const char *buf, unsigned int len)
 {
+	B_ASSERT(iter != NULL);
+	B_ASSERT(buf != NULL);
 	iter->pos = buf;
 	iter->end = buf + len;
 }

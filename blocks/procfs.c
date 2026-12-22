@@ -93,10 +93,11 @@ b_proc_value_get(const char *procfs_buf, unsigned int procfs_buf_len, const char
 	const char *value = value_get(procfs_buf, procfs_buf_len, key, key_len, delimiter);
 	if (unlikely(value == NULL))
 		return NULL;
-	procfs_buf_len -= key_len;
+	const char *const end = procfs_buf + procfs_buf_len;
 	value += key_len;
-	/* Skip space. */
-	for (; procfs_buf_len && *value != ' '; --procfs_buf_len, ++value) {}
+	/* Skip space, bounded by the slice end rather than by a length
+	 * measured from the buffer start. */
+	for (; value < end && *value != ' '; ++value) {}
 	return (char *)value;
 }
 
@@ -128,10 +129,12 @@ b_proc_value_getull(const char *procfs_buf, unsigned int procfs_buf_len, const c
 	const char *val = b_proc_value_get(procfs_buf, procfs_buf_len, key, key_len, delimiter);
 	if (unlikely(val == NULL))
 		return (unsigned long long)-1;
-	procfs_buf_len -= val - procfs_buf;
-	--procfs_buf_len;
-	for (; procfs_buf_len && *val == space; --procfs_buf_len, ++val) {}
-	return u_atoull10(val);
+	const char *const end = procfs_buf + procfs_buf_len;
+	/* val is in [procfs_buf, end]; skip the space run and never walk past
+	 * the slice (an all-space value region used to underflow this length
+	 * and read one byte out of bounds). */
+	for (; val < end && *val == space; ++val) {}
+	return u_strtoull10_len(val, end, NULL);
 }
 
 /**
@@ -337,6 +340,10 @@ b_proc_exist_at(const char *proc_name, unsigned int proc_name_len, const char *p
 int
 b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_len, const char **val, unsigned int *val_len, int delimiter)
 {
+	B_ASSERT(iter != NULL);
+	B_ASSERT(key != NULL && key_len != NULL);
+	B_ASSERT(val != NULL && val_len != NULL);
+	B_ASSERT(iter->pos <= iter->end);
 	while (iter->pos < iter->end) {
 		const char *line_start = iter->pos;
 		const char *line_end = memchr(line_start, '\n', iter->end - line_start);
@@ -346,6 +353,8 @@ b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_l
 		} else {
 			iter->pos = line_end + 1;
 		}
+		B_ASSERT(line_end >= line_start && line_end <= iter->end);
+		B_ASSERT(iter->pos <= iter->end);
 
 		const char *delim_pos = memchr(line_start, delimiter, line_end - line_start);
 		if (delim_pos == NULL)
@@ -365,12 +374,15 @@ b_proc_iter_next(struct b_proc_iter *iter, const char **key, unsigned int *key_l
 		while (v_end > v_start && (*(v_end - 1) == ' ' || *(v_end - 1) == '\t' || *(v_end - 1) == '\r'))
 			v_end--;
 
+		B_ASSERT(k_start >= line_start && k_end <= line_end);
+		B_ASSERT(v_start >= delim_pos + 1 && v_end <= line_end);
 		*key = k_start;
 		*key_len = (unsigned int)(k_end - k_start);
 		*val = v_start;
 		*val_len = (unsigned int)(v_end - v_start);
 		return 1;
 	}
+	B_ASSERT(iter->pos == iter->end);
 	return 0;
 }
 

@@ -32,4 +32,14 @@ static void case_test_iterator_test_procfs_test_iterator(void){
 
 	b_proc_iter_init(&iter, "", 0);
 	TEST_CHECK_EQ(b_proc_iter_next(&iter, &k, &kl, &v, &vl, ':'), 0, "zero length yields no pair");
+
+	/* Tabs (proc status style) and CR (CRLF) are trimmed like spaces. */
+	const char *crlf = "Name:\tobs\nVmRSS:\t   1234 kB\r\n";
+	b_proc_iter_init(&iter, crlf, strlen(crlf));
+	TEST_CHECK_EQ(b_proc_iter_next(&iter, &k, &kl, &v, &vl, ':'), 1, "tab pair");
+	TEST_CHECK(kl == 4 && !memcmp(k, "Name", 4), "tab after key trimmed");
+	TEST_CHECK(vl == 3 && !memcmp(v, "obs", 3), "tab before value trimmed");
+	TEST_CHECK_EQ(b_proc_iter_next(&iter, &k, &kl, &v, &vl, ':'), 1, "CR pair");
+	TEST_CHECK(kl == 5 && !memcmp(k, "VmRSS", 5), "key name");
+	TEST_CHECK(vl == 7 && !memcmp(v, "1234 kB", 7), "leading tab and trailing CR trimmed");
 }

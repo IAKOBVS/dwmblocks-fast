@@ -8,6 +8,11 @@ static void case_test_parse_test_utils_test_parse(void){
 	TEST_CHECK_EQ(u_strtoull10("", &end), 0, "empty string parses zero");
 	TEST_CHECK_STR(end, "", "empty string end pointer stays at start");
 	TEST_CHECK_EQ(u_strtoull10("00042", &end), 42, "leading zeros");
+	TEST_CHECK_EQ(u_strtoull10(" \t\r42", &end), 42,
+	              "every ASCII whitespace class is skipped");
+	TEST_CHECK_STR(end, "", "whitespace-prefixed end pointer after digits");
+	TEST_CHECK_EQ(u_strtoull10(" +7", &end), 7, "whitespace before a sign");
+	TEST_CHECK_STR(end, "", "signed end pointer");
 	TEST_CHECK(u_strtoull10("18446744073709551615", &end) == ULLONG_MAX,
 	           "full 64-bit parse");
 	TEST_CHECK_EQ(u_strtoull10_len("12345", "12345" + 2, &end), 12,

@@ -53,4 +53,22 @@ static void case_test_value_get_test_procfs_test_value_get(void){
 	TEST_CHECK_EQ(b_proc_value_getull("K: ", S_LEN("K: "),
 	                                  S_LITERAL("K"), ':', ' '),
 	              0ULL, "single space run leaves nothing to skip");
+	/* The slice length bounds the parse: a byte after `end` must never
+	 * be read, even when the value region is all spaces or the
+	 * delimiter is the last byte. */
+	TEST_CHECK_EQ(b_proc_value_getull("K:  7", S_LEN("K:  "),
+	                                  S_LITERAL("K"), ':', ' '),
+	              0ULL, "digit past the slice end is not parsed");
+	TEST_CHECK_EQ(b_proc_value_getull("K:7", S_LEN("K:"),
+	                                  S_LITERAL("K"), ':', ' '),
+	              0ULL, "delimiter at slice end reads no further");
+	/* A key starting inside the span skipped after a failed probe must
+	 * still be examined (advance one byte, not key_len). */
+	TEST_CHECK(b_proc_value_get("xMemAvailable: 5\n",
+	                            S_LEN("xMemAvailable: 5\n"),
+	                            S_LITERAL("MemAvailable"), ':') != NULL,
+	           "overlapping key after a miss is found");
+	TEST_CHECK(b_proc_value_get("yKey: 7\n", S_LEN("yKey: 7\n"),
+	                            S_LITERAL("Key"), ':') != NULL,
+	           "short overlapping key is found");
 }
