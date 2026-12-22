@@ -299,6 +299,10 @@ b_gpu_init(void)
 		DIE_DO(b_gpu_err());
 		return;
 	}
+	/* NVML is now initialized: record it immediately so every later
+	 * failure path (count, calloc, handle) reaches nvmlShutdown through
+	 * b_gpu_cleanup instead of leaking the library initialization. */
+	b_gpu.init = 1;
 	b_gpu.ret = nvmlDeviceGetCount(&b_gpu.deviceCount);
 	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
 		DIE_DO(b_gpu_err());
@@ -316,7 +320,6 @@ b_gpu_init(void)
 			return;
 		}
 	}
-	b_gpu.init = 1;
 }
 
 /**

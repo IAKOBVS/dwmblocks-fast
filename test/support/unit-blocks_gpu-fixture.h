@@ -39,6 +39,7 @@ static __attribute__((unused)) const char *test_gpu_temp_text = "45000\n";
 static __attribute__((unused)) char test_gpu_dev_objs[4];
 
 static __attribute__((unused)) int test_gpu_nvml_init_ret;
+static __attribute__((unused)) int test_gpu_nvml_shutdown_count;
 static __attribute__((unused)) unsigned int test_gpu_device_count = 2;
 static __attribute__((unused)) int test_gpu_handle_fail_index = -1;
 static __attribute__((unused)) unsigned int test_gpu_temps[4] = {40, 60, 0, 0};
@@ -104,6 +105,7 @@ nvmlInit(void)
 nvmlReturn_t
 nvmlShutdown(void)
 {
+	++test_gpu_nvml_shutdown_count;
 	return NVML_SUCCESS;
 }
 
@@ -177,6 +179,7 @@ gpu_reset(void)
 	test_gpu_open_count = 0;
 	test_gpu_temp_text = "45000\n";
 	test_gpu_nvml_init_ret = NVML_SUCCESS;
+	test_gpu_nvml_shutdown_count = 0;
 	test_gpu_device_count = 2;
 	test_gpu_handle_fail_index = -1;
 	test_gpu_temp_ret = NVML_SUCCESS;
@@ -230,6 +233,33 @@ gpu_expect_abort(void (*fn)(void))
 		waitpid(pid, &status, 0);
 		TEST_CHECK(WIFSIGNALED(status), "fatal NVML path aborts in child");
 	}
+}
+
+static __attribute__((unused)) void
+gpu_abort_probe(int sig)
+{
+	(void)sig;
+	_exit(test_gpu_nvml_shutdown_count == 1 ? 42 : 43);
+}
+
+/* Like gpu_expect_abort, but the child reports whether NVML was shut down
+ * exactly once before the fatal assert. */
+static __attribute__((unused)) void
+gpu_expect_abort_with_shutdown(void (*fn)(void))
+{
+	pid_t pid = fork();
+	if (pid == 0) {
+		struct sigaction sa = {0};
+		sa.sa_handler = gpu_abort_probe;
+		sigfillset(&sa.sa_mask);
+		sigaction(SIGABRT, &sa, NULL);
+		fn();
+		_exit(0);
+	}
+	int status;
+	waitpid(pid, &status, 0);
+	TEST_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 42,
+	           "failed init shuts NVML down exactly once");
 }
 
 #if USE_NVSPEED && USE_NVSPEED_BFS

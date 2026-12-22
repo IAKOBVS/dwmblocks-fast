@@ -25,8 +25,15 @@ static void case_test_b_gpu_init_test_blocks_gpu_test_b_gpu_init(void){
 	gpu_reset();
 	test_gpu_calloc_fail = 1;
 	gpu_expect_abort(b_gpu_init);
+	/* The library init succeeded, so cleanup must shut it down. */
+	gpu_reset();
+	test_gpu_calloc_fail = 1;
+	gpu_expect_abort_with_shutdown(b_gpu_init);
 
 	gpu_reset();
 	test_gpu_handle_fail_index = 1;
 	gpu_expect_abort(b_gpu_init);
+	gpu_reset();
+	test_gpu_handle_fail_index = 1;
+	gpu_expect_abort_with_shutdown(b_gpu_init);
 }
