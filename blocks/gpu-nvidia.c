@@ -265,7 +265,8 @@ b_gpu_nvmlDeviceGetTemperature(nvmlDevice_t dev, nvmlTemperatureSensors_t sensor
 	tmp.sensorType = sensorType;
 	tmp.version = nvmlTemperature_v1;
 	const nvmlReturn_t ret = nvmlDeviceGetTemperatureV(dev, &tmp);
-	*temp = (unsigned int)tmp.temperature;
+	if (ret == NVML_SUCCESS)
+		*temp = (unsigned int)tmp.temperature;
 	return ret;
 #	else
 	return nvmlDeviceGetTemperature(dev, sensorType, temp);
@@ -388,8 +389,8 @@ b_gpu_read_usage(nvmlDevice_t dev, nvmlUtilization_t *utilization)
  *   NVML query; possible cleanup via b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note `total == 0` produces a long-double infinity cast to unsigned, which is
- *       undefined behavior; no guard exists.
+ * @note A zero `total` (or `free >= total`) yields 0 percent instead of an
+ *       infinity cast, so the result is always in 0..100.
  */
 
 static ATTR_INLINE unsigned int
@@ -400,6 +401,10 @@ b_gpu_read_usage_vram(nvmlDevice_t dev, nvmlMemory_t *memory)
 		DIE_DO(b_gpu_err());
 		return 0;
 	}
+	if (unlikely(memory->total == 0))
+		return 0;
+	if (unlikely(memory->free >= memory->total))
+		return 0;
 	return 100 - (unsigned int)(((long double)memory->free / (long double)memory->total) * (long double)100);
 }
 
@@ -417,7 +422,8 @@ b_gpu_read_usage_vram(nvmlDevice_t dev, nvmlMemory_t *memory)
  *   NVML query; possible cleanup via b_gpu_err.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note Fractional watts are truncated; the error check follows the conversion.
+ * @note Fractional watts are truncated; the conversion runs only after a
+ *       successful query, so a failed call never publishes an output value.
  */
 
 static ATTR_INLINE unsigned int
@@ -430,6 +436,10 @@ b_gpu_read_usage_power(nvmlDevice_t dev, unsigned int *power)
 	*power = values.value.uiVal / (double)1000;
 #else
 	b_gpu.ret = nvmlDeviceGetPowerUsage(dev, power);
+	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
+		DIE_DO(b_gpu_err());
+		return 0;
+	}
 	*power = (double)*power / (double)1000;
 #endif
 	if (unlikely(b_gpu.ret != NVML_SUCCESS)) {
@@ -459,7 +469,8 @@ b_gpu_read_usage_power(nvmlDevice_t dev, unsigned int *power)
  *   Main-loop only.
  * @note Percent/temperature values are averaged across devices; power values
  *       are summed because only `max_digits == 3` enables averaging. An invalid
- *       `mon_type` leaves the accumulator at zero.
+ *       `mon_type` leaves the accumulator at zero. A failed read or init
+ *       renders `?` (b_gpu_err has already cleaned up) instead of `0`.
  */
 
 static ATTR_INLINE char *
@@ -483,6 +494,10 @@ b_write_gpus(char *dst, unsigned int dst_size, const char *unused, unsigned shor
 			avg += b_gpu_read_usage_power(b_gpu.buf[i].dev, &b_gpu.buf[i].power);
 			break;
 		}
+	/* b_gpu_err() clears init on every fatal path, including a failed
+	 * b_gpu_init, so a cleared flag means the reads above did not succeed. */
+	if (unlikely(b_gpu.init == 0))
+		return u_stpcpy_len(dst, S_LITERAL("?"));
 	if (b_gpu.deviceCount > 1)
 		if (max_digits == 3)
 			avg /= b_gpu.deviceCount;

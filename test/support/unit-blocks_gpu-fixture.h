@@ -153,9 +153,11 @@ nvmlDeviceGetMemoryInfo(nvmlDevice_t device, nvmlMemory_t *memory)
 nvmlReturn_t
 nvmlDeviceGetPowerUsage(nvmlDevice_t device, unsigned int *power)
 {
+	if (test_gpu_power_ret != NVML_SUCCESS)
+		return (nvmlReturn_t)test_gpu_power_ret;
 	unsigned int index = (unsigned int)((char *)device - test_gpu_dev_objs);
 	*power = test_gpu_power_mw[index];
-	return (nvmlReturn_t)test_gpu_power_ret;
+	return NVML_SUCCESS;
 }
 
 const char *
