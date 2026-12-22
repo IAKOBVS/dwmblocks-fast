@@ -20,17 +20,17 @@ static void case_test_ram_writers_test_blocks_ram_test_ram_writers(void){
 	TEST_CHECK(end == dst + 2, "available end pointer");
 
 	ram_reset("MemTotal: 4096 kB\n");
-	TEST_CHECK(b_write_ram_usage_percent(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "percent writer propagates failure");
+	TEST_CHECK(b_write_ram_usage_percent(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "percent writer degrades to ?");
 	ram_reset("MemTotal: 4096 kB\n");
 	errno = EIO;
-	TEST_CHECK(b_write_ram_usage_percent(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "percent writer propagates failure with errno set");
+	TEST_CHECK(b_write_ram_usage_percent(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "percent writer degrades to ? with errno set");
 	ram_reset("MemTotal: 4096 kB\n");
-	TEST_CHECK(b_write_ram_usage_available(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "available writer propagates failure");
+	TEST_CHECK(b_write_ram_usage_available(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "available writer degrades to ?");
 	ram_reset("MemTotal: 4096 kB\n");
 	errno = EIO;
-	TEST_CHECK(b_write_ram_usage_available(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "available writer propagates failure with errno set");
+	TEST_CHECK(b_write_ram_usage_available(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "available writer degrades to ? with errno set");
 }

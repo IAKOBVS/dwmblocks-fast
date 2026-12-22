@@ -147,6 +147,8 @@ b_ram_init(const char *filename)
 static int
 b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
 {
+	B_ASSERT(meminfo != NULL);
+	B_ASSERT(meminfo_sz <= sizeof(b_meminfo));
 	if (g_time != b_meminfo_time) {
 		if (unlikely(fd_ram == -1)) {
 			fd_ram = b_ram_init("/proc/meminfo");
@@ -156,6 +158,7 @@ b_meminfo_read(char *meminfo, unsigned int meminfo_sz)
 		b_meminfo_sz = b_proc_read_filefd(meminfo, meminfo_sz, fd_ram);
 		if (unlikely(b_meminfo_sz == (unsigned int)-1))
 			DIE(return -1);
+		B_ASSERT(b_meminfo_sz < meminfo_sz);
 		b_meminfo_time = g_time;
 	}
 	return 0;
@@ -256,7 +259,7 @@ b_read_ram_usage_available(void)
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE.
+ * @return End pointer, with `?` written after a failed read.
  * @post Decimal percent written.
  *
  * @par Side Effects:
@@ -271,7 +274,7 @@ b_write_ram_usage_percent(char *dst, unsigned int dst_size, const char *unused, 
 {
 	const int usage = b_read_ram_usage_percent();
 	if (unlikely(usage == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	char *p = dst;
 	p = u_utoa_le3_p((unsigned int)usage, p);
 	(void)dst_size;
@@ -289,7 +292,7 @@ b_write_ram_usage_percent(char *dst, unsigned int dst_size, const char *unused, 
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE.
+ * @return End pointer, with `?` written after a failed read.
  * @post Humanized available bytes in `dst`.
  *
  * @par Side Effects:
@@ -304,7 +307,7 @@ b_write_ram_usage_available(char *dst, unsigned int dst_size, const char *unused
 {
 	unsigned long long usage = b_read_ram_usage_available();
 	if (unlikely(usage == (unsigned long long)-1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	(void)dst_size;
 	(void)unused;
 	(void)interval;

@@ -35,6 +35,9 @@ static __attribute__((unused)) int test_alsa_has_mute = 1;
 static __attribute__((unused)) int test_alsa_switch = 1;
 static __attribute__((unused)) char test_alsa_mixer_obj;
 static __attribute__((unused)) char test_alsa_elem_obj;
+/* Optional shared counter: lets a forked child report that the mixer was
+ * closed before DIE aborted it. */
+static __attribute__((unused)) int *test_alsa_close_shared;
 
 int
 snd_mixer_open(snd_mixer_t **mixer, int mode)
@@ -50,6 +53,8 @@ int
 snd_mixer_close(snd_mixer_t *mixer)
 {
 	(void)mixer;
+	if (test_alsa_close_shared)
+		++*test_alsa_close_shared;
 	return 0;
 }
 
@@ -263,6 +268,10 @@ audio_reset(void)
 	test_alsa_curr = 50;
 	test_alsa_has_mute = 1;
 	test_alsa_switch = 1;
+	test_alsa_close_shared = NULL;
+	/* Release mixer state left by the previous case before zeroing it,
+	 * otherwise the malloc'd selem ids leak (ASan). */
+	b_audio_alsa_cleanup();
 	b_audio_alsa_speaker.init = 0;
 	b_audio_alsa_speaker.handle = NULL;
 	b_audio_alsa_speaker.sid = NULL;

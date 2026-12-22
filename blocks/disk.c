@@ -237,7 +237,7 @@ b_read_disk_usage_percent(const char *mountpoint)
  * @param dst_size Capacity (unused).
  * @param mountpoint Filesystem path.
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE.
+ * @return End pointer, with `?` written after a failed read.
  * @post Humanized free bytes in `dst`.
  *
  * @par Side Effects:
@@ -251,7 +251,7 @@ char *
 b_write_disk_usage_free(char *dst, unsigned int dst_size, const char *mountpoint, unsigned short *interval)
 {
 	if (unlikely(b_read_statvfs(mountpoint, &b_statvfs) != 0))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	(void)dst_size;
 	(void)interval;
 	return u_write_humanized(dst, b_statvfs.f_bsize * b_statvfs.f_bavail);
@@ -266,7 +266,7 @@ b_write_disk_usage_free(char *dst, unsigned int dst_size, const char *mountpoint
  * @param dst_size Capacity (unused).
  * @param mountpoint Filesystem path.
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE.
+ * @return End pointer, with `?` written after a failed read.
  * @post Decimal percent in `dst`.
  *
  * @par Side Effects:
@@ -281,7 +281,7 @@ b_write_disk_usage_percent(char *dst, unsigned int dst_size, const char *mountpo
 {
 	const unsigned int usage = b_read_disk_usage_percent(mountpoint);
 	if (unlikely(usage == (unsigned int)-1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	char *p = dst;
 	p = u_ulltoa_p(usage, p);
 	(void)dst_size;

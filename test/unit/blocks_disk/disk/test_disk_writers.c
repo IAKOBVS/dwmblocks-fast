@@ -32,20 +32,20 @@ static void case_test_disk_writers_test_blocks_disk_test_disk_writers(void){
 
 	disk_reset();
 	test_fs_statvfs_fail = 1;
-	TEST_CHECK(b_write_disk_usage_percent(dst, sizeof(dst), "/tmp", &interval) == NULL,
-	           "percent writer propagates statvfs failure");
+	TEST_CHECK(b_write_disk_usage_percent(dst, sizeof(dst), "/tmp", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "percent writer degrades to ? after statvfs failure");
 	disk_reset();
 	test_fs_statvfs_fail = 1;
 	test_fs_silent_fail = 1;
-	TEST_CHECK(b_write_disk_usage_percent(dst, sizeof(dst), "/tmp", &interval) == NULL,
-	           "percent writer propagates silent statvfs failure");
+	TEST_CHECK(b_write_disk_usage_percent(dst, sizeof(dst), "/tmp", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "percent writer degrades to ? after silent statvfs failure");
 	disk_reset();
 	test_fs_statvfs_fail = 1;
-	TEST_CHECK(b_write_disk_usage_free(dst, sizeof(dst), "/tmp", &interval) == NULL,
-	           "free writer propagates statvfs failure");
+	TEST_CHECK(b_write_disk_usage_free(dst, sizeof(dst), "/tmp", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "free writer degrades to ? after statvfs failure");
 	disk_reset();
 	test_fs_statvfs_fail = 1;
 	test_fs_silent_fail = 1;
-	TEST_CHECK(b_write_disk_usage_free(dst, sizeof(dst), "/tmp", &interval) == NULL,
-	           "free writer propagates silent statvfs failure");
+	TEST_CHECK(b_write_disk_usage_free(dst, sizeof(dst), "/tmp", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "free writer degrades to ? after silent statvfs failure");
 }

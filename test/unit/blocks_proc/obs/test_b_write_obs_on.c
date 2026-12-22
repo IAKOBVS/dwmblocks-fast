@@ -39,12 +39,12 @@ static void case_test_b_write_obs_on_test_blocks_proc_test_b_write_obs_on(void){
 
 	proc_reset();
 	test_proc_exist_result = (unsigned int)-1;
-	TEST_CHECK(b_write_obs_on(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "discovery failure returns NULL");
+	TEST_CHECK(b_write_obs_on(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "discovery failure degrades to ?");
 
 	proc_reset();
 	b_obs_open_pid = 4242;
 	test_proc_exist_at_result = -1;
-	TEST_CHECK(b_write_obs_on(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "validation failure returns NULL via DIE");
+	TEST_CHECK(b_write_obs_on(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "validation failure degrades to ? via DIE");
 }

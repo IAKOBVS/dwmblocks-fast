@@ -38,7 +38,7 @@
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE.
+ * @return End pointer, with `?` written after a failed read.
  * @post Icon written only on a match.
  *
  * @par Side Effects:
@@ -55,7 +55,7 @@ b_write_webcam_on(char *dst, unsigned int dst_size, const char *unused, unsigned
 	char buf[B_PAGE_SIZE + 1];
 	const unsigned int read_sz = b_proc_read_file(buf, sizeof(buf), "/proc/modules");
 	if (unlikely(read_sz == (unsigned int)-1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	if (u_strstr_len(buf, (size_t)read_sz, S_LITERAL("uvcvideo")))
 		dst = u_stpcpy_len(dst, S_LITERAL(ICON_WEBCAM_ON));
 	(void)dst_size;

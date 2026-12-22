@@ -31,8 +31,8 @@ static void case_test_b_write_obs_recording_test_blocks_proc_test_b_write_obs_re
 	b_obs_recording_pid = 5;
 	test_proc_exist_at_result = -1;
 	errno = EIO;
-	TEST_CHECK(b_write_obs_recording(dst, sizeof(dst), NULL, &interval) == NULL,
-	           "cached pid read failure returns NULL via DIE");
+	TEST_CHECK(b_write_obs_recording(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "cached pid read failure degrades to ? via DIE");
 
 	proc_reset();
 	b_obs_open_pid = 0;

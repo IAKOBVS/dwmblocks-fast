@@ -1,7 +1,36 @@
 /* Spec contracts: spec_B_AUDIO_ALSA_CAPTURE spec_B_AUDIO_ALSA_PLAYBACK spec_b_audio_alsa_cleanup spec_b_audio_alsa_cleanup_one spec_b_audio_alsa_err spec_b_audio_alsa_init spec_b_audio_alsa_init_internal spec_b_audio_alsa_mic spec_b_audio_alsa_speaker spec_b_read_audio_alsa_ spec_b_read_audio_alsa_muted spec_b_read_audio_alsa_vol spec_b_read_mic_muted spec_b_read_mic_vol spec_b_read_speaker_muted spec_b_read_speaker_vol spec_b_write_mic_exists spec_b_write_mic_vol spec_b_write_speaker_vol */
+#include <sys/mman.h>
+
 static void audio_fatal_vol(void) { (void)b_read_speaker_vol(); }
 static void audio_fatal_muted(void) { (void)b_read_speaker_muted(); }
 static void audio_fatal_init_invalid(void) { (void)b_audio_alsa_init_internal(&b_audio_alsa_speaker, "default", 99); }
+
+static void
+audio_id_malloc_failure_closes_mixer(void)
+{
+	/* DIE aborts in this binary, so the child reports the close through
+	 * shared memory: the mixer opened before the failed allocation must
+	 * be closed on the error path. */
+	int *shared = mmap(NULL, sizeof(*shared), PROT_READ | PROT_WRITE,
+	                   MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	TEST_CHECK(shared != MAP_FAILED, "shared page mapped");
+	if (shared == MAP_FAILED)
+		return;
+	*shared = 0;
+	pid_t pid = fork();
+	if (pid == 0) {
+		test_gcov_abort_install();
+		test_alsa_close_shared = shared;
+		test_alsa_id_malloc_null = 1;
+		(void)b_audio_alsa_init_internal(&b_audio_alsa_speaker, "default", 1);
+		_exit(0);
+	}
+	int status;
+	waitpid(pid, &status, 0);
+	TEST_CHECK(WIFSIGNALED(status), "selem id allocation failure aborts in child");
+	TEST_CHECK_EQ(*shared, 1, "mixer closed before abort");
+	munmap(shared, sizeof(*shared));
+}
 static void case_test_b_read_audio_alsa_test_blocks_audio_test_b_read_audio_alsa(void){
 	printf("  [audio 1] alsa read vol/mute init / values / edges           ... ");
 	audio_reset();
@@ -45,6 +74,9 @@ static void case_test_b_read_audio_alsa_test_blocks_audio_test_b_read_audio_alsa
 		test_alsa_fail_step = step;
 		audio_expect_abort(audio_fatal_vol);
 	}
+
+	audio_reset();
+	audio_id_malloc_failure_closes_mixer();
 
 	audio_reset();
 	test_alsa_id_malloc_null = 1;

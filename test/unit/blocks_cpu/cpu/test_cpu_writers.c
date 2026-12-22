@@ -30,8 +30,8 @@ static void case_test_cpu_writers_test_blocks_cpu_test_cpu_writers(void){
 
 	cpu_reset();
 	test_cpu_pread_fail_fd = 11;
-	TEST_CHECK(b_write_cpu_usage_power(dst, sizeof(dst), NULL, &interval) == NULL,
-	          "power read failure returns NULL via DIE");
+	TEST_CHECK(b_write_cpu_usage_power(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	          "power read failure degrades to ? via DIE");
 
 	cpu_reset();
 	end = b_write_cpu_temp(dst, sizeof(dst), "/sys/cpu_temp", &interval);
@@ -54,12 +54,12 @@ static void case_test_cpu_writers_test_blocks_cpu_test_cpu_writers(void){
 
 	cpu_reset();
 	test_cpu_fail_open_path = "/proc/stat";
-	TEST_CHECK(b_write_cpu_usage(dst, sizeof(dst), NULL, &interval) == NULL,
-	          "usage read failure returns NULL via DIE");
+	TEST_CHECK(b_write_cpu_usage(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	          "usage read failure degrades to ? via DIE");
 
 	cpu_reset();
 	test_cpu_fail_open_path = "/proc/stat";
 	test_cpu_silent_fail = 1;
-	TEST_CHECK(b_write_cpu_usage(dst, sizeof(dst), NULL, &interval) == NULL,
-	          "usage read failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_cpu_usage(dst, sizeof(dst), NULL, &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	          "usage read failure without errno degrades to ? via DIE");
 }

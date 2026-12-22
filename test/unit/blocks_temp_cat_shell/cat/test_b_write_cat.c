@@ -28,34 +28,34 @@ static void case_test_b_write_cat_test_blocks_temp_cat_shell_test_b_write_cat(vo
 
 	tcs_reset();
 	test_tcs_open_fail = 1;
-	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
-	           "open failure returns NULL via DIE");
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "open failure degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_read_fail = 1;
-	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
-	           "read failure returns NULL via DIE");
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "read failure degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_close_fail = 1;
-	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
-	           "close failure returns NULL via DIE");
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "close failure degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_open_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
-	           "open failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "open failure without errno degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_read_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
-	           "read failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "read failure without errno degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_close_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) == NULL,
-	           "close failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_cat(dst, sizeof(dst), "/tmp/cat", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "close failure without errno degrades to ? via DIE");
 }

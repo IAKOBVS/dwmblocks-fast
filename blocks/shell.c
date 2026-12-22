@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "../macros.h"
+#include "../utils.h"
 
 #if defined HAVE_POPEN && defined HAVE_PCLOSE && defined HAVE_FILENO
 
@@ -34,7 +35,7 @@
  * @param dst_size Capacity.
  * @param cmd Command passed to `popen(cmd, "r")`.
  * @param interval Countdown (unused).
- * @return End pointer at the inserted NUL, or NULL after DIE.
+ * @return End pointer at the inserted NUL, or `?` after a failed read.
  * @post First line of output NUL-terminated in `dst`.
  *
  * @par Side Effects:
@@ -51,17 +52,17 @@ b_write_shell(char *dst, unsigned int dst_size, const char *cmd, unsigned short 
 {
 	FILE *fp = popen(cmd, "r");
 	if (unlikely(fp == NULL))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	const int fd = io_fileno(fp);
 	if (unlikely(fd == -1)) {
 		pclose(fp);
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	}
 	const ssize_t read_sz = read(fd, dst, dst_size - 1);
 	if (unlikely(pclose(fp) == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	if (unlikely(read_sz == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	/* Chop newline. */
 	char *end = (char *)memchr(dst, '\n', (size_t)read_sz);
 	/* Nul-terminate newline or end of string. */

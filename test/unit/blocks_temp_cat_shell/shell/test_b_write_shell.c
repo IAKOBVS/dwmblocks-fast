@@ -19,46 +19,46 @@ static void case_test_b_write_shell_test_blocks_temp_cat_shell_test_b_write_shel
 
 	tcs_reset();
 	test_tcs_popen_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "popen failure returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "popen failure degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_fileno_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "fileno failure returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "fileno failure degrades to ? via DIE");
 	TEST_CHECK_EQ(test_tcs_pclose_calls, 1, "fileno failure closes pipe");
 
 	tcs_reset();
 	test_tcs_pclose_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "pclose failure returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "pclose failure degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_read_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "read failure returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "read failure degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_popen_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "popen failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "popen failure without errno degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_fileno_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "fileno failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "fileno failure without errno degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_pclose_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "pclose failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "pclose failure without errno degrades to ? via DIE");
 
 	tcs_reset();
 	test_tcs_read_fail = 1;
 	test_tcs_silent_fail = 1;
-	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) == NULL,
-	           "read failure without errno returns NULL via DIE");
+	TEST_CHECK(b_write_shell(dst, sizeof(dst), "false", &interval) != NULL && dst[0] == '?' && dst[1] == '\0',
+	           "read failure without errno degrades to ? via DIE");
 }

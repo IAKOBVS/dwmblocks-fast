@@ -128,7 +128,7 @@ b_write_mic_vol(char *dst, unsigned int dst_size, const char *unused, unsigned s
  * @param dst_size Capacity (unused).
  * @param name Card name to search for.
  * @param interval Countdown (unused).
- * @return End pointer after the name, `dst` when absent, NULL after DIE.
+ * @return End pointer after the name, `dst` when absent, `?` after a failed read.
  * @post `dst` contains `name` only on a match.
  *
  * @par Side Effects:
@@ -145,7 +145,7 @@ b_write_mic_exists(char *dst, unsigned int dst_size, const char *name, unsigned 
 	char buf[B_PAGE_SIZE + 1];
 	unsigned int read_sz = b_proc_read_file(buf, sizeof(buf), "/proc/asound/cards");
 	if (unlikely(read_sz == (unsigned int)-1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	const size_t name_len = strlen(name);
 	if (u_strstr_len(buf, read_sz, name, name_len))
 		return u_stpcpy_len(dst, name, name_len);

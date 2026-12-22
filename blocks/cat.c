@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "../macros.h"
+#include "../utils.h"
 
 /**
  * @anchor spec_b_write_cat
@@ -31,7 +32,7 @@
  * @param dst_size Capacity; zero means no work.
  * @param filename File to read.
  * @param interval Countdown (unused).
- * @return End pointer, `dst` for zero capacity, or NULL after DIE.
+ * @return End pointer, `dst` for zero capacity, `?` after a failed read.
  * @post First line (or truncated prefix) NUL-terminated in `dst`.
  *
  * @par Side Effects:
@@ -50,12 +51,12 @@ b_write_cat(char *dst, unsigned int dst_size, const char *filename, unsigned sho
 		return dst;
 	const int fd = open(filename, O_RDONLY);
 	if (unlikely(fd == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	int read_sz = read(fd, dst, dst_size - 1);
 	if (unlikely(close(fd) == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	if (unlikely(read_sz == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	const char *nl = memchr(dst, '\n', read_sz);
 	if (nl)
 		read_sz = nl - dst;

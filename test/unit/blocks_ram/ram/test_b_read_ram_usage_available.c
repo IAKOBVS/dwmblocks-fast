@@ -25,4 +25,13 @@ static void case_test_b_read_ram_usage_available_test_blocks_ram_test_b_read_ram
 	errno = 0;
 	TEST_CHECK_EQ(b_read_ram_usage_available(), (unsigned long long)-1,
 	              "memory read failure without errno sentinel");
+
+	/* A short read leaves an older, longer snapshot in the tail; only the
+	 * b_meminfo_sz valid bytes may be parsed. */
+	ram_reset("MemTotal: 4096 kB\n");
+	memcpy(b_meminfo, "MemAvailable: 4242 kB\n", 22);
+	b_meminfo_sz = 4;
+	b_meminfo_time = g_time;
+	TEST_CHECK_EQ(b_read_ram_usage_available(), (unsigned long long)-1,
+	              "stale tail beyond b_meminfo_sz ignored");
 }

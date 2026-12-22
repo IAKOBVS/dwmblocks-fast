@@ -375,7 +375,7 @@ b_read_cpu_usage_power(void)
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE.
+ * @return End pointer, with `?` written after a failed read.
  * @post Decimal percent written.
  *
  * @par Side Effects:
@@ -391,9 +391,9 @@ b_write_cpu_usage(char *dst, unsigned int dst_size, const char *unused, unsigned
 	char *p = dst;
 	const int usage = b_read_cpu_usage();
 	if (unlikely(usage == -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	if (unlikely(usage <= -1))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	p = u_utoa_le3_p((unsigned int)usage, p);
 	(void)dst_size;
 	(void)unused;
@@ -410,7 +410,7 @@ b_write_cpu_usage(char *dst, unsigned int dst_size, const char *unused, unsigned
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
  * @param interval Countdown (unused).
- * @return End pointer, or NULL after DIE when the RAPL read fails.
+ * @return End pointer, with `?` written when the RAPL read fails.
  * @post Decimal watts written.
  *
  * @par Side Effects:
@@ -427,7 +427,7 @@ b_write_cpu_usage_power(char *dst, unsigned int dst_size, const char *unused, un
 	char *p = dst;
 	const int usage = b_read_cpu_usage_power();
 	if (unlikely(usage < 0))
-		DIE(return NULL);
+		DIE(return u_stpcpy_len(dst, S_LITERAL("?")));
 	/* Watts are unbounded (>999 W on HEDT under load): use the
 	 * general writer, not the 3-digit fast path. */
 	if (likely(usage < 1000))

@@ -251,8 +251,11 @@ b_audio_alsa_init_internal(b_audio_alsa_ty *audio_alsa, const char *card, int pl
 		return -1;
 	}
 	snd_mixer_selem_id_malloc(&audio_alsa->sid);
-	if (audio_alsa->sid == NULL)
+	if (audio_alsa->sid == NULL) {
+		/* The mixer is already open; close it before failing. */
+		b_audio_alsa_cleanup_one(audio_alsa);
 		DIE(return -1);
+	}
 	snd_mixer_selem_id_set_index(audio_alsa->sid, 0);
 	snd_mixer_selem_id_set_name(audio_alsa->sid, audio_alsa->selem_name);
 	audio_alsa->elem = snd_mixer_find_selem(audio_alsa->handle, audio_alsa->sid);
