@@ -201,12 +201,46 @@ static void case_test_gpu_writers_recreated_test_blocks_gpu_test_gpu_writers_rec
 	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
 	TEST_CHECK_STR(dst, "45", "counter attached before replacement");
 
-	/* Replace the counter with a new inode: the reader must revalidate
-	 * and reattach instead of serving the unlinked mapping. */
+	/* Replace the counter with a new inode. binaryfs keeps serving the
+	 * unlinked mapping until BFS__STALE_TICKS reads returned the same seq,
+	 * then spends one lstat to notice the replacement and reattaches on
+	 * the following read. The block renders "?" once its own stale
+	 * threshold is reached, so before the reattach only the old value (or
+	 * that placeholder) may appear.
+	 *
+	 * The fixture cannot observe the reattach through test_gpu_open_count:
+	 * binaryfs's open() calls were preprocessed before the fixture defines
+	 * its `open` macro, so they never reach test_gpu_open. Watch the
+	 * reader's cached inode instead. The recreated counter's seq also
+	 * collides with the old one (both files are fresh: version 1, counter
+	 * 1), so on the reattaching read the block still sees an unchanged seq
+	 * and keeps its placeholder; the next write bumps the version and
+	 * recovers. */
 	TEST_CHECK_EQ(unlink(TEST_GPU_BFS_PATH), 0, "old counter removed");
 	test_gpu_bfs_set(67);
-	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
-	TEST_CHECK_STR(dst, "67", "reader reattached to the recreated counter");
+	ino_t old_ino = b_gpu_temp_bfs.map.ino;
+	for (unsigned int i = 1; i <= BFS__STALE_TICKS + 1; ++i) {
+		(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
+		if (i <= BFS__STALE_TICKS) {
+			TEST_CHECK(strcmp(dst, "67") != 0,
+			           "no reattach before the revalidation threshold");
+			TEST_CHECK_EQ(b_gpu_temp_bfs.map.ino, old_ino,
+			              "reader stays on the unlinked mapping");
+			if (i < USE_NVSPEED_BFS_STALE_TICKS)
+				TEST_CHECK_STR(dst, "45", "stale value served before the block threshold");
+			else
+				TEST_CHECK(strcmp(dst, "45") == 0 || strcmp(dst, "?") == 0,
+				           "stale mapping serves the old value or a placeholder");
+		} else {
+			TEST_CHECK(b_gpu_temp_bfs.map.ino != old_ino,
+			           "reattached after the revalidation threshold");
+			if (i >= USE_NVSPEED_BFS_STALE_TICKS)
+				TEST_CHECK_STR(dst, "?",
+				               "colliding seq keeps the placeholder until the next write");
+			else
+				TEST_CHECK_STR(dst, "67", "reattached counter value rendered");
+		}
+	}
 
 	test_gpu_bfs_set(68);
 	(void)b_write_gpu_temp(dst, sizeof(dst), TEST_GPU_BFS_PATH, &interval);
