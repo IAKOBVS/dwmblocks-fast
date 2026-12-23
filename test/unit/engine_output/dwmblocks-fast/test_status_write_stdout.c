@@ -17,6 +17,16 @@ static void case_test_status_write_stdout_test_output_test_status_write_stdout(v
 	test_output_short_write = 1;
 	TEST_CHECK_EQ(g_status_write_stdout(fail_status, 3), -1, "short write returns -1 via DIE");
 	TEST_CHECK_EQ(test_output_captured_len, 0, "short write records no bytes");
+
+	/* DIE prints errno only when it is set; the short write above leaves
+	 * errno at 0, so set one to cover that arm of the same path. */
+	output_reset();
+	char errno_status[16] = "abc";
+	test_output_short_write = 1;
+	errno = EIO;
+	TEST_CHECK_EQ(g_status_write_stdout(errno_status, 3), -1,
+	              "short write with errno returns -1 via DIE");
+	TEST_CHECK_EQ(test_output_captured_len, 0, "errno short write records no bytes");
 }
 /* Spec contracts: spec_G_STATUSLEN spec_g_status_write_stdout */
 static void case_test_status_write_stdout_max_test_output_test_status_write_stdout_max(void){

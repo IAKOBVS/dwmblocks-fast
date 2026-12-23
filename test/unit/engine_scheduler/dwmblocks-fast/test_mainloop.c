@@ -72,6 +72,22 @@ static void case_test_mainloop_test_scheduler_test_mainloop(void){
 	TEST_CHECK_EQ(g_status_mainloop(), -1,
 	              "tick renderer failure without errno propagates");
 
+	/* A renderer must return a pointer to the NUL inside its row; both a
+	 * pointer past the row and one before it are rejected. */
+	engine_init();
+	fail_idx = writer_idx_for_func(B_FUNC(0));
+	test_engine_writers[fail_idx].return_bad = 1;
+	errno = EIO;
+	TEST_CHECK_EQ(g_status_mainloop(), -1,
+	              "renderer end past the row propagates");
+
+	engine_init();
+	fail_idx = writer_idx_for_func(B_FUNC(0));
+	test_engine_writers[fail_idx].return_bad = -1;
+	errno = EIO;
+	TEST_CHECK_EQ(g_status_mainloop(), -1,
+	              "renderer end before the row propagates");
+
 	engine_init();
 	unsigned int sig_fail_idx = writer_idx_for_func(B_FUNC(0));
 	test_engine_writers[sig_fail_idx].return_null = 1;

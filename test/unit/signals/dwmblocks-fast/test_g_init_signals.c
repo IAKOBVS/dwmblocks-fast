@@ -68,6 +68,16 @@ static void case_test_g_init_signals_test_signals_test_g_init_signals(void){
 	                 "SIGHUP handler failure propagates");
 
 #if HAVE_RT_SIGNALS
+	/* The RT dummy handler install is the first sigaction in the loop; a
+	 * failure there must propagate before any block handler is touched. */
+	for (int pass_ = 0; pass_ < 2; ++pass_) {
+		signal_reset();
+		test_sig_silent_fail = pass_;
+		test_sig_fail_action = SIGRTMIN;
+		test_sig_fail_action_handler = g_handler_sig_dummy;
+		TEST_CHECK_EQ(g_init_signals(), -1,
+		              "RT dummy sigaction failure propagates");
+	}
 	B_SIGNAL(0) = G_SIGNAL_MAX + 1;
 	for (int pass_ = 0; pass_ < 2; ++pass_) {
 		signal_reset();

@@ -6,12 +6,15 @@
 #define TEST_ENGINE_STUBS_H 1
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 struct test_engine_writer {
 	int calls;
 	int return_null;
+	/* 1: return one past the row (dst + dst_size); -1: before it. */
+	int return_bad;
 	unsigned int seen_size;
 	const char *seen_arg;
 	unsigned short rewrite;
@@ -30,6 +33,13 @@ test_engine_write(unsigned int idx, char *dst, unsigned int dst_size,
 	w->seen_arg = arg;
 	if (w->return_null)
 		return NULL;
+	if (w->return_bad == 1)
+		return dst + dst_size;
+	if (w->return_bad == -1)
+		/* Integer round-trip, not pointer arithmetic: the engine check
+		 * compares (uintptr_t) values, and `dst - 1` would form an
+		 * out-of-bounds pointer (UB). */
+		return (char *)((uintptr_t)dst - 1);
 	char *p = dst;
 	for (const char *s = w->text; *s; ++s)
 		*p++ = *s;
