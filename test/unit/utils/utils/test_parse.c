@@ -22,6 +22,15 @@ static void case_test_parse_test_utils_test_parse(void){
 	              "empty bound parses zero");
 	TEST_CHECK_EQ(u_strtoull10_len("12345", "12345" + 5, NULL), 12345,
 	              "NULL end pointer accepted");
+	TEST_CHECK(u_strtoull10_len("18446744073709551616",
+	                            "18446744073709551616" + 20, &end) ==
+	                   ULLONG_MAX,
+	           "length-bounded parse saturates at ULLONG_MAX");
+	TEST_CHECK_STR(end, "", "saturating bounded parse consumes all digits");
+	TEST_CHECK(u_strtoull10_len("99999999999999999999",
+	                            "99999999999999999999" + 20, NULL) ==
+	                   ULLONG_MAX,
+	           "saturation holds for any overflowing 20-digit slice");
 
 	TEST_CHECK_EQ(u_strtou10("4294967295", &end), 4294967295ULL, "UINT_MAX parse");
 	TEST_CHECK_STR(end, "", "u_strtou10 consumes all digits");
