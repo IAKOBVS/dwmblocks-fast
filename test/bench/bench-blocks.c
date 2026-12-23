@@ -178,6 +178,53 @@ run_soa_mod(fn_ty *f, const char **arg, unsigned short *itv, unsigned char *idx,
 		}
 }
 
+/* Variant E: like C (production SoA layout), but schedule by absolute
+ * next-fire tick instead of a per-block sleep counter. The skip path is a
+ * pure load+compare with no store; the deadline is written only when a block
+ * actually fires. next[] is unsigned int, i.e. +2 bytes/block working set
+ * over the unsigned short sleep[] used by run_soa(). */
+static void
+run_soa_next(fn_ty *f, const char **arg, unsigned int *next, unsigned short *itv, unsigned char *idx, unsigned int n, unsigned int ticks)
+{
+	for (unsigned int t = 0; t < ticks; ++t)
+		for (unsigned int i = 0; i < n; ++i) {
+			if (next[i] > t)
+				continue;
+			unsigned short iv = itv[i] - 1;
+			char tmp[ROWLEN];
+			char *e = f[i](tmp, ROWLEN, arg[i], &iv);
+			next[i] = t + iv + 1;
+			sink += (unsigned long long)(e - tmp) + idx[i];
+		}
+}
+
+/* Variant F: production dispatch plus the status-composition path modelled
+ * after g_internal_getcmds() (dwmblocks-fast.c): each due block's row is
+ * compared against its cached copy and only rewritten when the length or
+ * the bytes changed. rows[] is n * ROWLEN, the same row size as the
+ * production status buffer; lens[] is the cached per-row length. */
+static void
+run_soa_compose(fn_ty *f, const char **arg, unsigned short *sleep, unsigned short *itv, unsigned char *idx, char *rows, unsigned short *lens, unsigned int *changed, unsigned int n, unsigned int ticks)
+{
+	(void)idx;
+	for (unsigned int t = 0; t < ticks; ++t)
+		for (unsigned int i = 0; i < n; ++i) {
+			if (sleep[i]-- > 0)
+				continue;
+			sleep[i] = itv[i] - 1;
+			char tmp[ROWLEN];
+			char *e = f[i](tmp, ROWLEN, arg[i], &sleep[i]);
+			const unsigned int len = (unsigned int)(e - tmp);
+			char *row = rows + (size_t)i * ROWLEN;
+			if (len != lens[i] || memcmp(tmp, row, len) != 0) {
+				memcpy(row, tmp, len);
+				row[len] = '\0';
+				lens[i] = (unsigned short)len;
+				++*changed;
+			}
+		}
+}
+
 /* --- Harness -------------------------------------------------------- */
 
 static double
@@ -211,6 +258,66 @@ median(double *v, unsigned int n)
 {
 	qsort(v, n, sizeof(v[0]), cmp_u);
 	return v[n / 2];
+}
+
+/* Time variant E with the same ticks/rounds as the other variants and
+ * return the median ns/tick (-1.0 on allocation failure). */
+static double
+bench_soa_next(fn_ty *f, const char **arg, unsigned short *itv, unsigned char *idx, unsigned int n, unsigned int ticks, unsigned int rounds)
+{
+	unsigned int *next = aligned_alloc(64, ((sizeof(*next) * n + 63) / 64) * 64);
+	double *rr = malloc(sizeof(double) * rounds);
+	if (!next || !rr) {
+		free(next);
+		free(rr);
+		return -1.0;
+	}
+	for (unsigned int i = 0; i < n; ++i)
+		next[i] = 0;
+	run_soa_next(f, arg, next, itv, idx, n, ticks / 10);
+	for (unsigned int r = 0; r < rounds; ++r) {
+		for (unsigned int i = 0; i < n; ++i)
+			next[i] = 0;
+		const double t0 = now_ns();
+		run_soa_next(f, arg, next, itv, idx, n, ticks);
+		rr[r] = (now_ns() - t0) / ticks;
+	}
+	const double m = median(rr, rounds);
+	free(next);
+	free(rr);
+	return m;
+}
+
+/* Time variant F (dispatch + composition) and return median ns/tick. */
+static double
+bench_soa_compose(fn_ty *f, const char **arg, unsigned short *itv, unsigned char *idx, unsigned int n, unsigned int ticks, unsigned int rounds)
+{
+	char *rows = malloc((size_t)n * ROWLEN);
+	unsigned short *lens = calloc(n, sizeof(*lens));
+	unsigned short *slp = malloc(sizeof(*slp) * n);
+	double *rr = malloc(sizeof(double) * rounds);
+	unsigned int changed = 0;
+	if (!rows || !lens || !slp || !rr) {
+		free(rows);
+		free(lens);
+		free(slp);
+		free(rr);
+		return -1.0;
+	}
+	run_soa_compose(f, arg, slp, itv, idx, rows, lens, &changed, n, ticks / 10);
+	for (unsigned int r = 0; r < rounds; ++r) {
+		for (unsigned int i = 0; i < n; ++i)
+			slp[i] = 0;
+		const double t0 = now_ns();
+		run_soa_compose(f, arg, slp, itv, idx, rows, lens, &changed, n, ticks);
+		rr[r] = (now_ns() - t0) / ticks;
+	}
+	const double m = median(rr, rounds);
+	free(rows);
+	free(lens);
+	free(slp);
+	free(rr);
+	return m;
 }
 
 int
@@ -310,6 +417,10 @@ main(int argc, char **argv)
 		printf("  aos-sort  med %8.2f ns/tick  min %8.2f  (%6.2f ns/block)  %.2fx vs aos\n", mb, ib, mb / n, ma / mb);
 		printf("  soa-sort  med %8.2f ns/tick  min %8.2f  (%6.2f ns/block)  %.2fx vs aos\n", mc, ic, mc / n, ma / mc);
 		printf("  soa-mod   med %8.2f ns/tick  min %8.2f  (%6.2f ns/block)  %.2fx vs soa-sort\n", md, id, md / n, mc / md);
+		const double me = bench_soa_next(f, arg, itv, idx, n, ticks, rounds);
+		printf("  soa-next  med %8.2f ns/tick  (%6.2f ns/block)  %.2fx vs soa-sort  (+%u KB working set)\n", me, me / n, mc / me, (unsigned)((sizeof(unsigned int) - sizeof(unsigned short)) * n / 1024));
+		const double mf = bench_soa_compose(f, arg, itv, idx, n, ticks, rounds);
+		printf("  soa-comp  med %8.2f ns/tick  (%6.2f ns/block)  %.2fx vs soa-sort  (rows %u KB)\n", mf, mf / n, mc / mf, (unsigned)((size_t)n * ROWLEN / 1024));
 		printf("\n");
 
 		free(aos);

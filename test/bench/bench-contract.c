@@ -14,6 +14,10 @@
 #include "bench-blocks.c"
 #undef main
 
+/* Standalone make target (no runner header): define the counter that
+ * test-support.h declares. */
+int test_nfail;
+
 static void
 test_profiles(void)
 {
@@ -81,6 +85,32 @@ test_dispatch(void)
 	TEST_CHECK(sink > 0, "modulo dispatch advanced sink");
 	TEST_CHECK_EQ(itv_mod[0], 1, "modulo dispatch leaves interval untouched");
 	TEST_CHECK_EQ(itv_mod[1], 2, "modulo dispatch leaves interval untouched");
+
+	sink = 0;
+	unsigned int next[2] = { 0, 0 };
+	unsigned short itv_next[2] = { 2, 4 };
+	run_soa_next(f, arg, next, itv_next, idx, 2, 1);
+	TEST_CHECK(sink > 0, "next-fire dispatch advanced sink");
+	TEST_CHECK_EQ(next[0], 30, "next-fire deadline matches sleep-counter period");
+	TEST_CHECK_EQ(next[1], 90, "next-fire deadline matches sleep-counter period");
+	TEST_CHECK_EQ(itv_next[0], 2, "next-fire leaves interval untouched");
+	TEST_CHECK_EQ(itv_next[1], 4, "next-fire leaves interval untouched");
+	run_soa_next(f, arg, next, itv_next, idx, 2, 1);
+	TEST_CHECK_EQ(next[0], 30, "next-fire skips until its deadline");
+	run_soa_next(f, arg, next, itv_next, idx, 0, 1);
+	TEST_CHECK_EQ(next[0], 30, "zero-row next-fire is inert");
+
+	unsigned short slp_c[2] = { 0, 0 };
+	unsigned short itv_c[2] = { 2, 4 };
+	unsigned short lens_c[2] = { 0, 0 };
+	unsigned int changed_c = 0;
+	char rows_c[2 * ROWLEN];
+	run_soa_compose(f, arg, slp_c, itv_c, idx, rows_c, lens_c, &changed_c, 2, 1);
+	TEST_CHECK_EQ(lens_c[0], 2, "compose caches stub row length");
+	TEST_CHECK_EQ(lens_c[1], 7, "compose caches stub row length");
+	TEST_CHECK_EQ(changed_c, 2, "compose counts first-pass changes");
+	run_soa_compose(f, arg, slp_c, itv_c, idx, rows_c, lens_c, &changed_c, 2, 1);
+	TEST_CHECK_EQ(changed_c, 2, "compose suppresses identical rows");
 
 	sink = 0;
 	run_aos(aos, 0, 1);

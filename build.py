@@ -265,6 +265,7 @@ def _command_names() -> tuple[str, ...]:
         "test-status",
         "test-all",
         "bench-blocks",
+        "bench-contract",
         "typecheck",
         "coverage",
         "safety",
@@ -1664,6 +1665,34 @@ def _cmd_bench(ctx: CommandContext, options: BenchOptions) -> int:
     return ret
 
 
+def _cmd_bench_contract(ctx: CommandContext, options: NoOptions) -> int:
+    del options
+    out = f"{TEST_BUILD_DIR}/bench-contract-bin"
+    (ctx.root / TEST_BUILD_DIR).mkdir(parents=True, exist_ok=True)
+    ret = _run(
+        ctx,
+        (
+            ctx.cli.cc,
+            "-O2",
+            "-g",
+            "-Wall",
+            "-Wextra",
+            *TEST_INCLUDE_FLAGS.split(),
+            "-I",
+            "test/bench",
+            "test/bench/bench-contract.c",
+            "-o",
+            out,
+        ),
+    )
+    try:
+        if ret == 0:
+            ret = _run(ctx, (f"./{out}",))
+    finally:
+        (ctx.root / out).unlink(missing_ok=True)
+    return ret
+
+
 def _cmd_typecheck(ctx: CommandContext, options: NoOptions) -> int:
     return _run(
         ctx, (sys.executable, "-m", "mypy", "--config-file", "mypy.ini")
@@ -1740,6 +1769,7 @@ def _handlers() -> Mapping[str, Callable[[CommandContext, object], int]]:
         "test-status": _run_named_test("unit-engine_status"),
         "test-all": _run_no_options(_cmd_test_all),
         "bench-blocks": _run_bench,
+        "bench-contract": _run_no_options(_cmd_bench_contract),
         "typecheck": _run_no_options(_cmd_typecheck),
         "coverage": _run_no_options(_cmd_coverage),
         "safety": _run_no_options(_cmd_safety),
