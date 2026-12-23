@@ -5,6 +5,7 @@ tests/*-bin
 compile_commands.json
 config.h.bak
 config.mk.bak
+dummy_temp
 
 # Python and Ninja build artifacts
 build.ninja
