@@ -18,7 +18,9 @@ static void case_test_stdout_epipe_test_integration_stdout_test_stdout_epipe(voi
 			_exit(2);
 		close(pipefd[1]);
 		char *argv[] = { (char *)"dwmblocks-fast", (char *)"-p", NULL };
-		_exit(production_main(2, argv));
+		/* exit(), not _exit(): the child's gcov counters must be flushed
+		 * or the EPIPE return path never shows up in coverage. */
+		exit(production_main(2, argv));
 	}
 	close(pipefd[0]);
 	close(pipefd[1]);
