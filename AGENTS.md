@@ -47,8 +47,9 @@ make clean
 - Sysfs temp paths: must start with `/sys/devices/platform`, not `/sys/class` (the `path_sysfs_resolve` rewriter depends on this pattern).
 
 - GPU temp from nvspeed uses `binaryfs` (`USE_NVSPEED_BFS`, default on;
-  `../binaryfs/binaryfs.h`): `b_write_gpu_temp` does a non-blocking
-  `bfs_read_weak_seq()` of an `int64_t` in whole °C and renders `?` when the
+  `lib/binaryfs/binaryfs.h`): `b_write_gpu_temp` does a non-blocking
+  `bfs_read_weak_seq()` of a `uint32_t` value (returned as `int64_t` in
+  `[0, UINT32_MAX]`) in whole °C and renders `?` when the
   counter is unavailable or stale (unchanged seq for
   `USE_NVSPEED_BFS_STALE_TICKS` renders = nvspeed dead/hung). Set
   `USE_NVSPEED_BFS 0` for the legacy millidegree text file

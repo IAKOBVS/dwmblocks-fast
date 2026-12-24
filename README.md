@@ -34,6 +34,11 @@ $ DWMBLOCKS_FAST_OPTIONS='disable-some-library' makepkg -si -f
 ```
 
 # Building
+The [binaryfs](https://github.com/iakobvs/binaryfs) IPC header is tracked as the `lib/binaryfs` git submodule. Clone with submodules, or initialize it in an existing checkout:
+```
+$ git clone --recurse-submodules <repo>
+$ git submodule update --init --recursive
+```
 Install the [dependencies](#dependencies) with your package manager. These can be
 excluded with [make config](#automatic).
 ```
@@ -52,6 +57,7 @@ $ sudo make install
 ## Dependencies
 - alsa-lib: audio monitoring
 - cuda: GPU temperature monitoring with NVML
+- [binaryfs](https://github.com/iakobvs/binaryfs): shared-memory IPC header, checked out at `lib/binaryfs`
 - libx11: printing to the status bar
 ## Optional dependencies
 - dwm: window manager

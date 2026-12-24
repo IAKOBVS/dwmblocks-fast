@@ -17,7 +17,7 @@ runs=${FUZZ_RUNS:-20000}
 blocks='blocks/cat.c blocks/time.c blocks/ram.c blocks/disk.c blocks/obs.c
 blocks/webcam.c blocks/audio-alsa.c blocks/audio.c blocks/gpu-nvidia.c
 blocks/cpu.c blocks/shell.c'
-includes='-I. -Ilib -Itest/include'
+includes='-I. -Ilib/binaryfs -Itest/include'
 libs='-lX11 -lasound -L/opt/cuda/lib64 -lnvidia-ml -lrt'
 
 gen_corpus() {

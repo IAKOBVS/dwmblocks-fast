@@ -1,5 +1,5 @@
-# binaryfs shared-memory IPC header (sibling project)
-CPPFLAGS += -Ilib
+# binaryfs shared-memory IPC header (lib/binaryfs submodule)
+CPPFLAGS += -Ilib/binaryfs
 
 # Compile only for this architecture (comment to disable)
 CFLAGS_OPTIMIZE += -march=native

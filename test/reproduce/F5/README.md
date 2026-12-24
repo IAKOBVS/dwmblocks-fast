@@ -23,7 +23,7 @@ position and silently corrupts the status bar.
 
 ```sh
 cc -std=gnu11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined \
-   -I. -Ilib -I test/include test/reproduce/F5/repro.c \
+   -I. -Ilib/binaryfs -I test/include test/reproduce/F5/repro.c \
    test/build/asan-ubsan/blocks/*.o -o /tmp/opencode/dwmblocks-repro/F5 \
    -lasound -lX11 -L/opt/cuda/lib64 -lnvidia-ml
 /tmp/opencode/dwmblocks-repro/F5
