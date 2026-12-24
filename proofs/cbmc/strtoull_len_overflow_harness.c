@@ -26,6 +26,7 @@
 #include <assert.h>
 #include <string.h>
 
+#include "cprover_stubs.h"
 #include "../../utils.h"
 
 #define MAXLEN 20

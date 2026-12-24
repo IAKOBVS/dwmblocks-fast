@@ -14,6 +14,8 @@
 #include <string.h>
 #include <assert.h>
 
+#include "cprover_stubs.h"
+
 /* CBMC 6.11 has no body for memchr; an unconstrained memchr makes every
  * counterexample spurious, so provide an exact model. */
 void *

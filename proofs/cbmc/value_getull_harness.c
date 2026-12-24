@@ -18,6 +18,8 @@
 #include <string.h>
 #include <assert.h>
 
+#include "cprover_stubs.h"
+
 void *
 memchr(const void *s, int c, size_t n)
 {

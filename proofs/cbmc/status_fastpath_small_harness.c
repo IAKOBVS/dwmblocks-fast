@@ -25,6 +25,8 @@
  * g_status_changed_len == 0, blen[k] > 0). No production code is modified;
  * main is renamed only to include the TU.
  */
+#include "cprover_stubs.h"
+
 #define main dwmblocks_main
 #include "../../dwmblocks-fast.c"
 #undef main
