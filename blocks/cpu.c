@@ -510,7 +510,7 @@ b_write_cpu_temp(char *dst, unsigned int dst_size, const char *temp_file, unsign
 		b_cpu_temp_bfs_last_seq = seq;
 		b_cpu_temp_bfs_stale_ticks = 0;
 	}
-	if (unlikely(value < 0 || value > 999))
+	if (unlikely(value < 0) || unlikely(value > 999))
 		return u_stpcpy_len(dst, S_LITERAL("?"));
 	(void)dst_size;
 	(void)interval;
