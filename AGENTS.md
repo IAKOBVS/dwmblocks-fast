@@ -42,6 +42,10 @@ make clean
   single catch-up pass rather than a burst.
 - Block order in `g_blocks[]` determines print order after interval-sorting. `qsort` reorders by interval then signal; `internal_tostatus_idx` preserves original layout.
 - **OBS order constraint**: `b_write_obs_on` must precede `b_write_obs_recording` in `g_blocks[]`.
+- OBS blocks stop polling when the watched process is absent (`interval` becomes
+  65535); the recording block no longer keeps polling just because OBS is open.
+  The `SIG_OBS` shortcut signal triggers the next lookup/render (including
+  starting/stopping a recording).
 - Signal-triggered updates: define `SIG_*` in `config.h`, set `.signal` in the block, then `pkill -RTMIN+<SIG> dwmblocks-fast`.
 - Signal handler uses `sigfillset(&sa.sa_mask)` (`g_sigaction`), blocking **all** signals during handler execution. No nesting. The handler sets a bit in `g_signal_mask` (bitmask); multiple pending signals are all processed rather than overwriting each other. `SA_RESTART` is set so interrupted syscalls are retried.
 - Sysfs temp paths: must start with `/sys/devices/platform`, not `/sys/class` (the `path_sysfs_resolve` rewriter depends on this pattern).
@@ -54,6 +58,12 @@ make clean
   `USE_NVSPEED_BFS_STALE_TICKS` renders = nvspeed dead/hung). Set
   `USE_NVSPEED_BFS 0` for the legacy millidegree text file
   (`/tmp/nvspeed/temp`); the block argument selects the path.
+- CPU temp can come from cfan through the same binaryfs scheme
+  (`USE_CFAN 1`, `USE_CFAN_BFS 1`; block argument `/tmp/cfan/temp_cpu.bfs`).
+  `b_write_cpu_temp` renders `?` when unavailable or stale after
+  `USE_CFAN_BFS_STALE_TICKS` renders. With `USE_CFAN_BFS 0` it reads the
+  legacy millidegree text file `/tmp/cfan/temp_cpu`; with `USE_CFAN 0` it
+  reads the sysfs `TEMP_FILE_CPU` path directly.
 
 ## Build quirks
 

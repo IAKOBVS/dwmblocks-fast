@@ -94,8 +94,12 @@ static ATTR_MAYBE_UNUSED g_block_ty g_blocks[] = {
 /* CPU temp, usage */
 #	ifdef HAVE_PROCFS
 /* format: [temp] [usage] */
-#		ifdef HAVE_SYSFS
-	{ .func = b_write_cpu_temp,            .arg = TEMP_FILE_CPU, .pad_left = "💻 ",       .pad_right = "° ",   .interval = 2,    .signal = 0          },
+#		if USE_CFAN && USE_CFAN_BFS
+	{ .func = b_write_cpu_temp,            .arg = "/tmp/cfan/temp_cpu.bfs", .pad_left = "💻 ",       .pad_right = "° ",   .interval = 2,    .signal = 0          },
+#		elif USE_CFAN
+	{ .func = b_write_cpu_temp,            .arg = "/tmp/cfan/temp_cpu",     .pad_left = "💻 ",       .pad_right = "° ",   .interval = 2,    .signal = 0          },
+#		elif defined HAVE_SYSFS
+	{ .func = b_write_cpu_temp,            .arg = TEMP_FILE_CPU,             .pad_left = "💻 ",       .pad_right = "° ",   .interval = 2,    .signal = 0          },
 #		endif
 	{ .func = b_write_cpu_usage,           .arg = NULL,          .pad_left = "",          .pad_right = "% ",   .interval = 2,    .signal = 0          },
 #		ifdef HAVE_POWERCAP

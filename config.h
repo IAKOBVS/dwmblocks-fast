@@ -38,7 +38,15 @@
  * temperature is treated as stale. nvspeed bumps seq every INTERVAL. */
 #	define USE_NVSPEED_BFS_STALE_TICKS 3
 
-#	define USE_CFAN 0
+/* Read CPU temperature from cfan instead of the sysfs sensor directly.
+ * USE_CFAN_BFS=1 reads the binaryfs counter (whole degrees Celsius);
+ * USE_CFAN_BFS=0 keeps the legacy millidegree text file. The block argument
+ * selects the counter/path, e.g. "/tmp/cfan/temp_cpu.bfs". */
+#	define USE_CFAN 1
+#	define USE_CFAN_BFS 1
+/* Renders without a new binaryfs seq (cfan heartbeat) before the CPU
+ * temperature is treated as stale. cfan bumps seq every INTERVAL. */
+#	define USE_CFAN_BFS_STALE_TICKS 3
 
 /* May not work for older versions of CUDA, in which case, comment it out. */
 #	define USE_NVML_DEVICEGETTEMPERATUREV 1

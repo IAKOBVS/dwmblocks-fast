@@ -34,7 +34,8 @@
  *   Written/read by b_write_obs via b_write_obs_recording.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note Stale PIDs are revalidated by b_proc_exist_at; order with b_obs_open_pid matters (g_blocks).
+ * @note Stale PIDs are revalidated by b_proc_exist_at; b_obs_recording_pid and
+ *   b_obs_open_pid are independent caches.
  */
 
 unsigned int b_obs_recording_pid;
@@ -51,7 +52,7 @@ unsigned int b_obs_recording_pid;
  *   Written/read by b_write_obs via b_write_obs_on.
  * @par Threading and Reentrancy:
  *   Main-loop global.
- * @note b_write_obs_recording consults this cache through b_write_obs, so b_write_obs_on must run first.
+ * @note b_obs_open_pid is the cache for b_write_obs_on only.
  */
 
 unsigned int b_obs_open_pid;
@@ -60,8 +61,7 @@ unsigned int b_obs_open_pid;
  * @anchor spec_b_write_obs
  * @brief Render an OBS state icon using a cached PID and `/proc` validation.
  *
- * @pre `pid_cache` points to b_obs_recording_pid or b_obs_open_pid; `proc_name` non-NULL; `dst` writable;
- *       b_write_obs_on must precede b_write_obs_recording in g_blocks.
+ * @pre `pid_cache` points to b_obs_recording_pid or b_obs_open_pid; `proc_name` non-NULL; `dst` writable.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
@@ -79,8 +79,8 @@ unsigned int b_obs_open_pid;
  *   Scans `/proc`, reads PID files, mutates caches and interval.
  * @par Threading and Reentrancy:
  *   Main-loop only; caches are globals.
- * @note When recording is absent but OBS is open, the retry interval is
- *       `proc_interval`; otherwise it becomes 65535 until a signal arrives.
+ * @note When the process is absent (including recording while OBS is open),
+ *       the retry interval becomes 65535 until a signal arrives.
  */
 
 char *
@@ -90,15 +90,11 @@ b_write_obs(char *dst, unsigned int dst_size, const char *unused, unsigned short
 	if (*pid_cache == 0) {
 		/* Cache the pid to avoid searching for next calls. */
 		*pid_cache = b_proc_exist(proc_name, proc_name_len);
-			if (unlikely(*pid_cache == (unsigned int)-1))
-				return u_stpcpy_len(dst, S_LITERAL("?"));
+		if (unlikely(*pid_cache == (unsigned int)-1))
+			return u_stpcpy_len(dst, S_LITERAL("?"));
 		if (*pid_cache == 0) {
-			/* OBS is not recording, but still on. Keep checking. */
-			if (pid_cache == &b_obs_recording_pid && b_obs_open_pid)
-				*interval = proc_interval;
-			/* OBS is closed. Stop checking. */
-			else
-				*interval = (unsigned short)-1;
+			/* Absent: wait for the shortcut signal instead of polling. */
+			*interval = (unsigned short)-1;
 			dst = u_stpcpy(dst, proc_icon_off);
 			return dst;
 		}
@@ -132,7 +128,7 @@ b_write_obs(char *dst, unsigned int dst_size, const char *unused, unsigned short
  * @anchor spec_b_write_obs_on
  * @brief Render the OBS-open icon via b_write_obs using b_obs_open_pid.
  *
- * @pre As b_write_obs; must be ordered before b_write_obs_recording in g_blocks.
+ * @pre As b_write_obs.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
@@ -157,7 +153,7 @@ b_write_obs_on(char *dst, unsigned int dst_size, const char *unused, unsigned sh
  * @anchor spec_b_write_obs_recording
  * @brief Render the OBS-recording icon via b_write_obs using b_obs_recording_pid.
  *
- * @pre b_write_obs_on must have run first (g_blocks order constraint).
+ * @pre As b_write_obs.
  * @param dst Output buffer.
  * @param dst_size Capacity (unused).
  * @param unused Block argument (unused).
@@ -170,7 +166,7 @@ b_write_obs_on(char *dst, unsigned int dst_size, const char *unused, unsigned sh
  * @par Threading and Reentrancy:
  *   Main-loop only.
  * @note Uses `"obs-ffmpeg-mux"`, `INTERVAL_OBS_RECORDING`, and recording icons;
- *       without b_write_obs_on first, absent recording sets interval 65535.
+ *       absent recording sets interval 65535 until SIG_OBS arrives.
  */
 
 char *

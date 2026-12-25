@@ -8,11 +8,12 @@
  * spec_SIZE_T_MAX_DIGITS spec_b_write_cpu_temp spec_b_write_cpu_usage
  * spec_b_write_cpu_usage_power spec_energy_max_range spec_fd_cpu_temp
  * spec_fd_cpu_usage spec_fd_cpu_usage_power spec_last_clock spec_last_cpu
- * spec_last_energy
+ * spec_last_energy spec_b_cpu_temp_bfs
  */
 
 #define DIE_ASSERT_DISABLED 1
 #include "test-support.h"
+#include "config.h"
 
 #define _GNU_SOURCE 1
 #include <errno.h>
@@ -21,6 +22,12 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+
+#if USE_CFAN && USE_CFAN_BFS
+#	include "binaryfs.h"
+#	define TEST_CPU_BFS_PATH "/tmp/opencode/dwmblocks-cpu-temp.bfs"
+static int (*const test_cpu_real_open)(const char *, int, ...) = open;
+#endif
 
 #define open test_cpu_open
 #define pread test_cpu_pread
@@ -59,7 +66,7 @@ test_cpu_open(const char *path, int flags, ...)
 		return 12;
 	if (strstr(path, "energy_uj"))
 		return 11;
-	if (strstr(path, "cpu_temp"))
+	if (strstr(path, "cpu_temp") || !strcmp(path, "/tmp/cfan/temp_cpu"))
 		return 13;
 	if (!test_cpu_silent_fail)
 		errno = ENOENT;
@@ -147,13 +154,35 @@ cpu_reset(void)
 	test_cpu_temp_text = "45000\n";
 	fd_cpu_usage = -1;
 	fd_cpu_usage_power = -1;
+#if USE_CFAN && USE_CFAN_BFS
+	bfs_reader_close(&b_cpu_temp_bfs);
+	b_cpu_temp_bfs_opened = 0;
+	b_cpu_temp_bfs_last_seq = 0;
+	b_cpu_temp_bfs_stale_ticks = 0;
+	(void)unlink(TEST_CPU_BFS_PATH);
+#else
 	fd_cpu_temp = -1;
+#endif
 	memset(&last, 0, sizeof(last));
 	last_energy = 0;
 	energy_max_range = 0;
 	memset(&last_clock, 0, sizeof(last_clock));
 	errno = 0;
 }
+
+#if USE_CFAN && USE_CFAN_BFS
+static __attribute__((unused)) void
+test_cpu_bfs_set(int64_t value)
+{
+	bfs_writer_ty writer = {0};
+	int rc = bfs_writer_open(&writer, TEST_CPU_BFS_PATH);
+	if (rc == 0)
+		rc = bfs_write(&writer, value);
+	if (rc != 0)
+		fprintf(stderr, "cpu bfs fixture write failed: %d\n", rc);
+	bfs_writer_close(&writer);
+}
+#endif
 
 /* spec_b_cpu_init P/N: opens a fake path and reports failure. */
 

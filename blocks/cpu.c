@@ -28,6 +28,10 @@
 #include "../blocks/temp.h"
 #include "procfs.h"
 
+#if USE_CFAN && USE_CFAN_BFS
+#	include "binaryfs.h"
+#endif
+
 /**
  * @anchor spec_SIZE_T_MAX_DIGITS
  * @brief Decimal digit bound (20) for 64-bit RAPL counter reads.
@@ -80,6 +84,25 @@ static int fd_cpu_usage = -1;
  */
 
 static int fd_cpu_usage_power = -1;
+#if USE_CFAN && USE_CFAN_BFS
+/**
+ * @anchor spec_b_cpu_temp_bfs
+ * @brief binaryfs reader for the cfan CPU temperature counter.
+ *
+ * @pre Opened lazily by b_write_cpu_temp with bfs_reader_open.
+ * @post Holds the mmap'd counter (whole degrees Celsius) once attached.
+ *
+ * @par Side Effects:
+ *   Read via the non-blocking bfs_read_weak_seq; reattaches across restarts.
+ * @par Threading and Reentrancy:
+ *   Main-loop global.
+ */
+static bfs_reader_ty b_cpu_temp_bfs;
+static int b_cpu_temp_bfs_opened;
+/* Heartbeat: seq is bumped by cfan every loop. */
+static uint64_t b_cpu_temp_bfs_last_seq;
+static unsigned int b_cpu_temp_bfs_stale_ticks;
+#else
 /**
  * @anchor spec_fd_cpu_temp
  * @brief Cached CPU temperature sensor fd; -1 means not yet opened.
@@ -97,6 +120,7 @@ static int fd_cpu_usage_power = -1;
  */
 
 static int fd_cpu_temp = -1;
+#endif
 
 /* Single attempt; no startup sleep-retry loops (they froze the bar for
  * up to 10 s per missing file on machines without RAPL/temp sensors).
@@ -442,27 +466,59 @@ b_write_cpu_usage_power(char *dst, unsigned int dst_size, const char *unused, un
 
 /**
  * @anchor spec_b_write_cpu_temp
- * @brief Render CPU temperature from a cached sysfs fd, or `?`.
+ * @brief Render CPU temperature via cfan binaryfs, legacy cfan text, or sysfs.
  *
- * @pre `temp_file` NUL-terminated; `HAVE_SYSFS` in the default config.
+ * @pre `temp_file` NUL-terminated; the selected IPC input or HAVE_SYSFS is available.
  * @param dst Output buffer.
  * @param dst_size Capacity forwarded to b_write_tempfd.
- * @param temp_file Sysfs sensor path.
+ * @param temp_file cfan counter/text path or sysfs sensor path.
  * @param interval Countdown forwarded to b_write_tempfd.
- * @return End pointer from b_write_tempfd or the placeholder path.
- * @post Temperature digits or `?` in `dst`; fd_cpu_temp may be set.
+ * @return End pointer with temperature digits or `?`.
+ * @post Temperature digits or `?` in `dst`; reader/fd state may be updated.
  *
  * @par Side Effects:
- *   Opens a sensor fd; reads sysfs; no fatal exit on a missing sensor.
+ *   Opens/maps the cfan counter or opens/reads a sensor fd; never aborts on a
+ *   missing cfan counter.
  * @par Threading and Reentrancy:
  *   Main-loop only.
- * @note `temp_file` is ignored after the first successful open because fd_cpu_temp is
- *       cached; failures leave fd_cpu_temp at -1 so the next tick retries.
+ * @note With USE_CFAN_BFS the value is read non-blockingly with
+ *       bfs_read_weak_seq and `?` is rendered when unavailable or stale
+ *       (unchanged seq for USE_CFAN_BFS_STALE_TICKS renders). Without it the
+ *       legacy cfan text path is `/tmp/cfan/temp_cpu`; otherwise `temp_file`
+ *       is the sysfs path and is cached after the first successful open.
  */
 
 char *
 b_write_cpu_temp(char *dst, unsigned int dst_size, const char *temp_file, unsigned short *interval)
 {
+#if USE_CFAN && USE_CFAN_BFS
+	int64_t value;
+	uint64_t seq;
+	if (unlikely(!b_cpu_temp_bfs_opened)) {
+		/* Single attempt; a missing counter renders a placeholder and
+		 * retries on the next tick. */
+		if (unlikely(bfs_reader_open(&b_cpu_temp_bfs, temp_file) != 0))
+			return u_stpcpy_len(dst, S_LITERAL("?"));
+		b_cpu_temp_bfs_opened = 1;
+	}
+	if (unlikely(!bfs_read_weak_seq(&b_cpu_temp_bfs, &value, &seq)))
+		return u_stpcpy_len(dst, S_LITERAL("?"));
+	if (seq == b_cpu_temp_bfs_last_seq) {
+		if (++b_cpu_temp_bfs_stale_ticks >= USE_CFAN_BFS_STALE_TICKS)
+			return u_stpcpy_len(dst, S_LITERAL("?"));
+	} else {
+		b_cpu_temp_bfs_last_seq = seq;
+		b_cpu_temp_bfs_stale_ticks = 0;
+	}
+	if (unlikely(value < 0 || value > 999))
+		return u_stpcpy_len(dst, S_LITERAL("?"));
+	(void)dst_size;
+	(void)interval;
+	return u_utoa_le3_p((unsigned int)value, dst);
+#else
+#	if USE_CFAN
+	temp_file = "/tmp/cfan/temp_cpu";
+#	endif
 	if (unlikely(fd_cpu_temp == -1)) {
 		fd_cpu_temp = b_cpu_init(temp_file);
 		if (unlikely(fd_cpu_temp < 0))
@@ -471,4 +527,5 @@ b_write_cpu_temp(char *dst, unsigned int dst_size, const char *temp_file, unsign
 	}
 	(void)temp_file;
 	return b_write_tempfd(dst, dst_size, fd_cpu_temp, interval);
+#endif
 }

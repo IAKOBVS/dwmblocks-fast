@@ -60,6 +60,7 @@ $ sudo make install
 - [binaryfs](https://github.com/iakobvs/binaryfs): shared-memory IPC header, checked out at `lib/binaryfs`
 - libx11: printing to the status bar
 ## Optional dependencies
+- cfan: CPU temperature via its binaryfs counter (`USE_CFAN`)
 - dwm: window manager
 - gst-plugins-base-libs: sound notifications
 - dunst: popup notifications
@@ -137,3 +138,8 @@ $ make disable-cuda
 /* Monitor Nvidia GPU, requires CUDA. Comment to disable. */
 /* #define USE_CUDA 1 */
 ```
+
+CPU temperature can be read from cfan's binaryfs counter with `USE_CFAN 1` and
+`USE_CFAN_BFS 1` (the block argument is then `/tmp/cfan/temp_cpu.bfs`). Set
+`USE_CFAN_BFS 0` for the legacy `/tmp/cfan/temp_cpu` text file, or `USE_CFAN 0`
+to read sysfs directly.
